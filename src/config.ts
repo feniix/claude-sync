@@ -137,8 +137,9 @@ export function parseSync(data: Record<string, unknown>): Record<SyncFlag, boole
     }
     flags.exclude = sync.exclude.map((e: string) => normalizeAbs(e, `sync.exclude entry ${JSON.stringify(e)}`));
   }
+  const defaults = emptyConfig();
   for (const key of SYNC_FLAGS) {
-    const value = sync[key] ?? false;
+    const value = sync[key] ?? defaults[key];
     if (typeof value !== "boolean") throw new ConfigError(`sync.${key} must be true or false`);
     flags[key] = value;
   }

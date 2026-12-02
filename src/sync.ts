@@ -81,6 +81,7 @@ export class SyncReport {
   skipped: string[] = []; // destination was newer (--verbose)
   conflicts: string[] = []; // left alone: type differs locally
   promptHistory: number | null = null; // entries the destination gained; null when not merged
+  promptHistoryError: string | null = null; // its merge failed; the sessions still went through
   git: Array<[string, GitState]> = []; // advisory
 
   constructor(
@@ -88,6 +89,13 @@ export class SyncReport {
     readonly dryRun: boolean,
   ) {
     this.summary = summarizeChanges(changes);
+  }
+
+  /** Take the prompt history outcome of a push or pull's extras. */
+  withPromptHistory(extras: { promptHistory: number | null; promptHistoryError: string | null } | null): this {
+    this.promptHistory = extras?.promptHistory ?? null;
+    this.promptHistoryError = extras?.promptHistoryError ?? null;
+    return this;
   }
 
   get totalFiles(): number {
@@ -167,8 +175,7 @@ export function push(cfg: Config, o: PushOptions = {}): SyncReport {
     const skipped = o.verbose && !o.dryRun ? skippedNewer(transport, `${staging}/`, dst) : [];
     const extras = selected ? null : pushExtras({ cfg, t: transport, localHome, mapper, tmp, dryRun: Boolean(o.dryRun), log });
     changes.push(...(extras?.changes ?? []));
-    const r = new SyncReport(changes, Boolean(o.dryRun));
-    r.promptHistory = extras?.promptHistory ?? null;
+    const r = new SyncReport(changes, Boolean(o.dryRun)).withPromptHistory(extras);
     r.skipped = skipped;
     return r;
   });
@@ -273,14 +280,19 @@ function fetchRemote(r: PullRun, raw: string, mirror: boolean): void {
 }
 
 /** Last checks, then merge staging into the store and record the pull. */
+/** The first-pull backup, if wanted, and a last check for Claude Code. */
+function readyToMerge(r: PullRun): string | null {
+  if (r.dryRun) return null;
+  const backup = r.o.backup && offersBackup(r.localHome) ? backUp(r) : null;
+  // Claude Code may have started during the fetch or the backup
+  if (!r.o.force && hooks.claudeRunning()) throw new SyncError(RUNNING_MSG);
+  mkdirSync(r.dest, { recursive: true });
+  return backup;
+}
+
 function mergeStaging(r: PullRun, staging: string, tmp: string, saveFilter: () => void): SyncReport {
   const full = r.remoteNames === null;
-  const backup = !r.dryRun && r.o.backup && offersBackup(r.localHome) ? backUp(r) : null;
-  if (!r.dryRun) {
-    // Claude Code may have started during the fetch or the backup
-    if (!r.o.force && hooks.claudeRunning()) throw new SyncError(RUNNING_MSG);
-    mkdirSync(r.dest, { recursive: true });
-  }
+  const backup = readyToMerge(r);
   const conflicts = typeConflicts(staging, r.dest);
   const excludes = excludeFile(conflicts, tmp);
   const mappingKey = `${r.target.host}:${r.target.home}`;
@@ -290,23 +302,21 @@ function mergeStaging(r: PullRun, staging: string, tmp: string, saveFilter: () =
   r.log("merging into local sessions…");
   const changes = r.transport.rsync(`${staging}/`, `${r.dest}/`, { dryRun: r.dryRun, excludeFrom: excludes, checksum: recheck });
   const skipped = r.o.verbose && !r.dryRun ? skippedNewer(r.transport, `${staging}/`, `${r.dest}/`, excludes) : [];
-  let promptHistory: number | null = null;
+  let extras = null;
   if (full) {
     const { cfg, transport: t, localHome, mapper, dryRun, log } = r;
-    const extras = pullExtras({ cfg, t, localHome, mapper, tmp, dryRun, log });
+    extras = pullExtras({ cfg, t, localHome, mapper, tmp, dryRun, log });
     changes.push(...extras.changes);
-    promptHistory = extras.promptHistory;
   }
   if (!r.dryRun) {
     saveFilter();
     markPulled(r.localHome);
     if (full) recordMappings(r.localHome, mappingKey, fingerprint); // a selection settles nothing else
   }
-  const report = new SyncReport(changes, r.dryRun);
+  const report = new SyncReport(changes, r.dryRun).withPromptHistory(extras);
   report.backup = backup;
   report.skipped = skipped;
   report.conflicts = conflicts;
-  report.promptHistory = promptHistory;
   return report;
 }
 

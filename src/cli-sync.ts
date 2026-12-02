@@ -2,7 +2,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { confirm, configPath, failWith, guard, isKnown, loadConfig, localHome, projectsOf } from "./cli-common.ts";
+import { confirm, configPath, Exit, failWith, guard, isKnown, loadConfig, localHome, projectsOf } from "./cli-common.ts";
 import { type Config, mergedMappings, resolveRemote } from "./config.ts";
 import { isExcluded, isOutsideHome, projectDirs, recoverPath, sessionFiles } from "./projects.ts";
 import { PathMapper } from "./remap.ts";
@@ -95,7 +95,7 @@ function guardRemoteTypos(cfg: Config, selectors: string[]): void {
 
 function summaryBlock(report: sync.SyncReport): void {
   if (report.summary.size === 0) {
-    ok("already in sync — nothing to transfer");
+    ok("sessions already in sync — nothing to transfer");
   } else {
     const rows = [...report.summary.entries()].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([proj, s]) => [proj, String(s.new), String(s.updated)]);
     out(table(["Project", "New", "Updated"], rows, { align: ["left", "right", "right"] }));
@@ -105,6 +105,7 @@ function summaryBlock(report: sync.SyncReport): void {
 }
 
 function promptHistoryLine(report: sync.SyncReport): void {
+  if (report.promptHistoryError) fail(`prompt history not merged: ${report.promptHistoryError}`);
   const n = report.promptHistory;
   if (n === null) return;
   if (n === 0) out(dim("prompt history: nothing new to add"));
@@ -142,7 +143,12 @@ function runAll(cfg: Config, verb: string, operation: (name: string) => sync.Syn
       const report = operation(name);
       summaryBlock(report);
       if (report.conflicts.length) warn(c("yellow", `${report.conflicts.length} path(s) left alone (type differs locally): ${report.conflicts.join(", ")}`));
-      rows.push([name, report.dryRun ? c("cyan", "dry run") : c("green", "✓ synced"), String(report.totalFiles)]);
+      if (report.promptHistoryError) {
+        failures++;
+        rows.push([name, c("yellow", "⚠ sessions synced; prompt history not merged"), String(report.totalFiles)]);
+      } else {
+        rows.push([name, report.dryRun ? c("cyan", "dry run") : c("green", "✓ synced"), String(report.totalFiles)]);
+      }
     } catch (e) {
       if (!isKnown(e)) throw e;
       failures++;
@@ -178,6 +184,7 @@ export function pushCommand(args: string[], o: SyncFlags & { quietGit?: boolean 
   const [remote, selectors] = splitRemoteArgs(cfg, args);
   const report = guard(() => sync.push(cfg, { ...base, remote, projects: selectors, log }));
   renderReport(report, `run ${c("bold", "claude --resume")} on the other machine`);
+  if (report.promptHistoryError) throw new Exit(1);
 }
 
 export async function pullCommand(args: string[], o: SyncFlags & { cache?: boolean }): Promise<void> {
@@ -199,6 +206,7 @@ export async function pullCommand(args: string[], o: SyncFlags & { cache?: boole
   const [remote, selectors] = splitRemoteArgs(cfg, args);
   const report = guard(() => sync.pull(cfg, { ...base, remote, projects: selectors, log }));
   renderReport(report, `run ${c("bold", "claude --resume")} to pick up where you left off`);
+  if (report.promptHistoryError) throw new Exit(1);
 }
 
 export function diffCommand(args: string[]): void {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mergeEntries, parseEntries, pushHistory } from "../src/history.ts";
 import { PathMapper } from "../src/remap.ts";
@@ -18,6 +18,9 @@ const entries = (path: string) =>
     .map((l) => JSON.parse(l) as { display: string; project: string; timestamp: number });
 const pull = (o: sync.PullOptions = {}, cfg = localCfg(h.remote)) => sync.pull(cfg, { localHome: h.local, ...o });
 const push = (o: sync.PushOptions = {}, cfg = localCfg(h.remote)) => sync.push(cfg, { localHome: h.local, ...o });
+
+/** Staged prompt history files left in ``dir``. */
+const stray = (dir: string) => readdirSync(dir).filter((n) => n.startsWith("history.jsonl.claude-sync-"));
 
 /** Both sides with a session, so push and pull have something to do. */
 function sessions(): void {
@@ -38,6 +41,14 @@ describe("merging entries", () => {
     const a = parseEntries('{"display":"x","timestamp":1,"project":"/p"}\n', "a");
     const b = parseEntries('{"project":"/p","timestamp":1,"display":"x"}\n', "b");
     expect(mergeEntries(a, b).gained).toBe(0);
+  });
+
+  test("lines are written back as they were unless their project moves", () => {
+    const raw = '{"display":"x","id":9007199254740993,"project":"/l/a","timestamp":1}';
+    const unmoved = parseEntries(`${raw}\n`, "a");
+    expect(mergeEntries([], unmoved).text).toBe(`${raw}\n`);
+    const moved = parseEntries(`${raw}\n`, "a", PathMapper.forPush("/l", "/r"));
+    expect(JSON.parse(mergeEntries([], moved).text).project).toBe("/r/a");
   });
 
   test("a line that isn't JSON stops the merge", () => {
@@ -71,7 +82,9 @@ describe("pull", () => {
     expect(pull({ dryRun: true }).promptHistory).toBe(1);
     expect(entries(localFile()).map((e) => e.display)).toEqual(["here"]);
     writeFileSync(remoteFile(), "not json\n");
-    expect(() => pull()).toThrow("line 1 is not JSON");
+    const report = pull();
+    expect(report.promptHistoryError).toContain("line 1 is not JSON");
+    expect(report.promptHistory).toBeNull();
     expect(entries(localFile()).map((e) => e.display)).toEqual(["here"]);
   });
 
@@ -121,5 +134,45 @@ describe("push", () => {
     expect(t.raced).toBe(true);
     expect(gained).toBe(1);
     expect(entries(remoteFile()).map((e) => e.display)).toEqual(["there", "here", "late"]);
+  });
+
+  test("leaves no staged files behind", () => {
+    sessions();
+    writeFileSync(localFile(), line("here", `${h.local}/x`, 2));
+    writeFileSync(remoteFile(), line("there", `${h.remote}/x`, 1));
+    push();
+    pull();
+    expect(stray(join(h.remote, ".claude"))).toEqual([]);
+    expect(stray(join(h.local, ".claude"))).toEqual([]);
+  });
+});
+
+describe("failures leave prompt history alone and are reported", () => {
+  test("a failed backup on the remote stops the swap; sessions still went through", () => {
+    sessions();
+    writeFileSync(localFile(), line("here", `${h.local}/x`, 2));
+    writeFileSync(remoteFile(), line("there", `${h.remote}/x`, 1));
+    mkdirSync(join(`${remoteFile()}.bak`, "in-the-way"), { recursive: true }); // rm -f can't remove it
+    makeSession(h.local, "work/new");
+    const report = push();
+    expect(report.totalFiles).toBe(1);
+    expect(report.promptHistoryError).toContain("could not replace");
+    expect(readFileSync(remoteFile(), "utf8")).toBe(line("there", `${h.remote}/x`, 1));
+    expect(stray(join(h.remote, ".claude"))).toEqual([]);
+  });
+
+  test("a history path that isn't a regular file is refused, on either side", () => {
+    sessions();
+    const real = join(h.root, "shared-history.jsonl");
+    writeFileSync(real, line("shared", `${h.local}/x`, 1));
+    symlinkSync(real, localFile());
+    writeFileSync(remoteFile(), line("there", `${h.remote}/x`, 2));
+    expect(pull().promptHistoryError).toContain("is not a regular file");
+    expect(readFileSync(real, "utf8")).toBe(line("shared", `${h.local}/x`, 1));
+    rmSync(localFile());
+    writeFileSync(localFile(), line("mine", `${h.local}/x`, 3));
+    rmSync(remoteFile());
+    mkdirSync(remoteFile());
+    expect(push().promptHistoryError).toContain("is not a regular file");
   });
 });

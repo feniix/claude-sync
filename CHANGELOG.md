@@ -8,7 +8,10 @@
   paths inside the prompt text. Replaces the `claude-history-sync` script.
 - `include_history` is on by default.
 - push, pull and diff report how many prompt history entries the other
-  side gains.
+  side gains. A failed prompt history merge no longer hides the sessions
+  that went through: it is reported on its own and the command exits 1.
+- `include_history` left out of the config means on, as documented (a
+  loaded config used to read it as off).
 
 ## [0.1.2] - 2026-12-02
 

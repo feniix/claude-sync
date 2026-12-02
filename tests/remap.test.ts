@@ -19,6 +19,22 @@ describe("encodePath", () => {
 });
 
 describe("PathMapper", () => {
+  test("remapPath matches whole leading components, longest prefix first", () => {
+    const m = PathMapper.forPush("/l", "/r", { "/work": "/srv", "/l/deep": "/x" });
+    expect(m.remapPath("/work")).toBe("/srv");
+    expect(m.remapPath("/work/app")).toBe("/srv/app");
+    expect(m.remapPath("/work:old/app")).toBe("/work:old/app");
+    expect(m.remapPath("/mnt//work/app")).toBe("/mnt//work/app");
+    expect(m.remapPath("/l/deep/a")).toBe("/x/a");
+    expect(m.remapPath("/l/other")).toBe("/r/other");
+    expect(m.remapPath("/elsewhere")).toBe("/elsewhere");
+  });
+
+  test("pairs are kept longest source first", () => {
+    const m = new PathMapper([["/a", "/x"], ["/a/b/c", "/y"], ["/a/b", "/z"]]);
+    expect(m.pairs.map(([s]) => s)).toEqual(["/a/b/c", "/a/b", "/a"]);
+  });
+
   test("home remap in text and dirnames", () => {
     expect(push().remapText('{"cwd":"/home/alice/work/webshop"}')).toBe('{"cwd":"/Users/alice/work/webshop"}');
     expect(push().remapDirname("-home-alice-work-webshop")).toBe("-Users-alice-work-webshop");

@@ -190,4 +190,20 @@ describe("cli rendering", () => {
     expect((await cli("pull", "--yes", "--dry-run")).out).toContain("prompt history: would add 1 entry");
     expect((await cli("push", "--yes")).out).toContain("prompt history: nothing new to add");
   });
+
+  test("a failed prompt history merge exits 1 but still reports the sessions that went", async () => {
+    makeSession(h.local, "work/webshop");
+    mkdirSync(join(h.remote, ".claude"), { recursive: true });
+    writeFileSync(join(h.remote, ".claude", "history.jsonl"), "not json\n");
+    writeFileSync(join(h.local, ".claude", "history.jsonl"), entry("here", h.local, 1));
+    const r = await cli("push", "--yes");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("transferred 1 file(s)");
+    expect(r.out).toContain("prompt history not merged:");
+    expect(r.out).toContain("line 1 is not JSON");
+    const again = await cli("push", "--yes", "--all");
+    expect(again.code).toBe(1);
+    expect(again.out).toContain("sessions already in sync");
+    expect(again.out).toContain("sessions synced; prompt history not merged");
+  });
 });

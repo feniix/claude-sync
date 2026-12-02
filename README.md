@@ -81,12 +81,17 @@ one file both machines add to, so it is merged, never copied: `pull` adds
 the remote's entries to this machine's, `push` adds this machine's to the
 remote's. Exact duplicates are dropped and the result is sorted by time, so
 a push and a pull leave both sides with every prompt. Only an entry's
-`project` is remapped (home and mappings; left as is when nothing covers
-it), never the prompt text. Both merges run on this machine: the remote's
-file is swapped in only if it hasn't grown since it was fetched, so the
-remote needs no claude-sync. A line that isn't JSON stops the merge, and
-the previous file is kept as `history.jsonl.bak` on the side written. A
-selection of projects skips it; `include_history = false` turns it off.
+`project` is remapped, by whole leading path components (home and
+mappings; left as is when nothing covers it), never the prompt text, and
+a line whose `project` doesn't move is written back exactly as it was.
+Both merges run on this machine, so the remote needs no claude-sync: the
+merged file replaces the old one only if that is still the size it was
+when merged, after keeping it as `history.jsonl.bak`. Claude Code takes no
+lock, so a prompt it adds in the instant between that check and the rename
+is lost. A line that isn't JSON, or a `history.jsonl` that isn't a regular
+file, stops the merge and changes nothing; the sessions still sync, and
+the command reports the failure and exits 1. A selection of projects skips
+prompt history; `include_history = false` turns it off.
 
 ## Safety model
 

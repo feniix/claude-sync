@@ -4,12 +4,28 @@ import { join } from "node:path";
 import type { Config } from "./config.ts";
 import { pullHistory, pushHistory } from "./history.ts";
 import type { PathMapper } from "./remap.ts";
-import { isDir, type Transport } from "./transport.ts";
+import { SyncError } from "./scope.ts";
+import { isDir, type Transport, TransportError } from "./transport.ts";
 
 export type Log = (msg: string) => void;
 
-/** rsync change lines for agents and skills; entries prompt history gained, null when off. */
-export type ExtrasResult = { changes: string[]; promptHistory: number | null };
+/** rsync change lines for agents and skills; entries prompt history gained
+ * (null when off), or why its merge failed after the sessions went through. */
+export type ExtrasResult = { changes: string[]; promptHistory: number | null; promptHistoryError: string | null };
+
+type Merge = (t: Transport, localHome: string, mapper: PathMapper, tmp: string, dryRun: boolean) => number;
+
+/** Run a prompt history merge; a failure is reported, not thrown, since sessions already moved. */
+function mergeHistory(merge: Merge, { cfg, t, localHome, mapper, tmp, dryRun, log }: ExtrasContext): Omit<ExtrasResult, "changes"> {
+  if (!cfg.include_history) return { promptHistory: null, promptHistoryError: null };
+  log("merging prompt history…");
+  try {
+    return { promptHistory: merge(t, localHome, mapper, tmp, dryRun), promptHistoryError: null };
+  } catch (e) {
+    if (!(e instanceof SyncError || e instanceof TransportError)) throw e;
+    return { promptHistory: null, promptHistoryError: e.message };
+  }
+}
 
 export type ExtrasContext = { cfg: Config; t: Transport; localHome: string; mapper: PathMapper; tmp: string; dryRun: boolean; log: Log };
 
@@ -26,14 +42,11 @@ const EXTRAS = [
   ["include_skills", "skills"],
 ] as const;
 
-export function pushExtras({ cfg, t, localHome, mapper, tmp, dryRun, log }: ExtrasContext): ExtrasResult {
+export function pushExtras(ctx: ExtrasContext): ExtrasResult {
+  const { cfg, t, localHome, dryRun, log } = ctx;
   const changes: string[] = [];
   const claudeDir = join(localHome, ".claude");
-  let promptHistory: number | null = null;
-  if (cfg.include_history) {
-    log("merging prompt history…");
-    promptHistory = pushHistory(t, localHome, mapper, tmp, dryRun);
-  }
+  const history = mergeHistory(pushHistory, ctx);
   for (const [flag, name] of EXTRAS) {
     const src = join(claudeDir, name);
     if (cfg[flag] && isDir(src)) {
@@ -41,17 +54,14 @@ export function pushExtras({ cfg, t, localHome, mapper, tmp, dryRun, log }: Extr
       changes.push(...relabel(t.rsync(`${src}/`, `${t.remoteArg(t.remoteClaudePath(name))}/`, { dryRun }), name));
     }
   }
-  return { changes, promptHistory };
+  return { changes, ...history };
 }
 
-export function pullExtras({ cfg, t, localHome, mapper, tmp, dryRun, log }: ExtrasContext): ExtrasResult {
+export function pullExtras(ctx: ExtrasContext): ExtrasResult {
+  const { cfg, t, localHome, dryRun, log } = ctx;
   const changes: string[] = [];
   const claudeDir = join(localHome, ".claude");
-  let promptHistory: number | null = null;
-  if (cfg.include_history) {
-    log("merging prompt history…");
-    promptHistory = pullHistory(t, localHome, mapper, tmp, dryRun);
-  }
+  const history = mergeHistory(pullHistory, ctx);
   for (const [flag, name] of EXTRAS) {
     const remoteDir = t.remoteClaudePath(name);
     if (cfg[flag] && t.remoteExists(remoteDir)) {
@@ -59,5 +69,5 @@ export function pullExtras({ cfg, t, localHome, mapper, tmp, dryRun, log }: Extr
       changes.push(...relabel(t.rsync(`${t.remoteArg(remoteDir)}/`, `${join(claudeDir, name)}/`, { dryRun }), name));
     }
   }
-  return { changes, promptHistory };
+  return { changes, ...history };
 }

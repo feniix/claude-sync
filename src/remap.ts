@@ -76,8 +76,7 @@ export class PathMapper {
     const cleaned = [...pairs].map(
       ([s, d]) => [normalize(s, "mapping source"), normalize(d, "mapping target")] as const,
     );
-    cleaned.toSorted((a, b) => b[0].length - a[0].length);
-    this.pairs = cleaned;
+    this.pairs = cleaned.toSorted((a, b) => b[0].length - a[0].length); // longest source first
     this.raw = compile(cleaned as Array<[string, string]>, RAW_PREFIX, RAW_SUFFIX, "path");
     this.enc = compile(
       cleaned.map(([s, d]) => [encodePath(s), encodePath(d)] as [string, string]),
@@ -105,6 +104,17 @@ export class PathMapper {
   remapText(text: string): string {
     const { re, table } = this.raw;
     return re ? text.replace(re, (m) => table.get(m) ?? m) : text;
+  }
+
+  /** Rewrite one path by its longest matching prefix, whole components only
+   * (``/work`` covers ``/work`` and ``/work/app``, not ``/work:old`` or
+   * ``/mnt//work``). For a path field; remapText is for free text. */
+  remapPath(path: string): string {
+    for (const [src, dst] of this.pairs) {
+      if (path === src) return dst;
+      if (path.startsWith(`${src}/`)) return dst + path.slice(src.length);
+    }
+    return path;
   }
 
   /** Rewrite an encoded project directory name. */

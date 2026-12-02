@@ -80,6 +80,14 @@ include_history = true
   });
 });
 
+describe("[sync] flags", () => {
+  test("include_history defaults to on when the key is left out; explicit values win", () => {
+    expect(cfgOf('[remotes.a]\nhome = "/x"\n').include_history).toBe(true);
+    expect(cfgOf('[remotes.a]\nhome = "/x"\n[sync]\ninclude_history = false\n').include_history).toBe(false);
+    expect(cfgOf('[remotes.a]\nhome = "/x"\n').include_agents).toBe(false);
+  });
+});
+
 describe("[sync] exclude", () => {
   test("defaults to the temp dirs; a list replaces them", () => {
     expect(cfgOf('[remotes.a]\nhome = "/x"\n').exclude).toEqual(["/tmp", "/private/tmp", "/var/folders", "/private/var/folders"]);
