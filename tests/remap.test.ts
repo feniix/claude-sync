@@ -126,7 +126,7 @@ describe("remapTree", () => {
     expect(readFileSync(join(out, "notes.txt"), "utf8")).toBe("verbatim /home/alice/work/webshop");
     expect(existsSync(join(dest, "-tmp-scratch", "s.jsonl"))).toBe(true);
     expect(existsSync(join(dest, "stray-root-file"))).toBe(false);
-    expect(readdirSync(dest).sort()).toEqual(["-Users-alice-work-webshop", "-tmp-scratch"]);
+    expect(readdirSync(dest).toSorted()).toEqual(["-Users-alice-work-webshop", "-tmp-scratch"]);
   });
 
   test("keeps mtimes to the nanosecond, and invalid UTF-8 byte for byte", () => {

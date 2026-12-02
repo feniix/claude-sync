@@ -59,7 +59,7 @@ export function claudeHopConfigPath(): string {
 
 /** Global mappings overlaid with the remote's own; per-remote wins. */
 export function mergedMappings(cfg: Config, name: string): Record<string, string> {
-  return { ...cfg.mappings, ...(cfg.remotes.get(name)?.mappings ?? {}) };
+  return { ...cfg.mappings, ...cfg.remotes.get(name)?.mappings };
 }
 
 /** Explicit name wins; a sole remote is used silently; anything else names the options. */

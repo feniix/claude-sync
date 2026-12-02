@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["**/node_modules/**", "**/dist/**"],
+  "overrides": [
+    {
+      "files": ["**/*.ts"],
+      "rules": {
+        "max-lines": ["error", { "max": 300, "skipBlankLines": true, "skipComments": true }],
+        "complexity": ["error", { "max": 15 }],
+        "no-nested-ternary": "error",
+        "unicorn/no-array-sort": "error",
+        "unicorn/no-array-reverse": "error",
+        "unicorn/prefer-export-from": "error",
+        "unicorn/prefer-string-raw": "error"
+      }
+    },
+    {
+      "files": ["**/*.test.ts", "tests/helpers.ts"],
+      "rules": {
+        "max-lines": "off",
+        "complexity": "off",
+        "no-nested-ternary": "off",
+        "unicorn/prefer-string-raw": "off"
+      }
+    }
+  ]
+}

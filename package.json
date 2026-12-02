@@ -12,10 +12,12 @@
     "start": "bun src/main.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "build": "bun scripts/build.ts"
+    "build": "bun scripts/build.ts",
+    "lint": "oxlint --deny-warnings"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
+    "oxlint": "1.82.0",
     "typescript": "7.0.2"
   },
   "engines": {

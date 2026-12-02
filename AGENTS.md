@@ -19,7 +19,9 @@ Auto-memory and prompt history are synced by `claude-memory-sync` and `claude-hi
 
 ## Tests
 
-`bun test` and `bunx tsc --noEmit` both pass before every commit (`mise x --` in front when bun isn't on PATH).
+`bun test`, `bunx tsc --noEmit` and `bun run lint` all pass before every commit (`mise x --` in front when bun isn't on PATH).
+
+`.oxlintrc.json` follows evie-kit's rules (`~/src/spantree/evie-kit`) using oxlint's built-in rules: files up to 300 lines and functions up to complexity 15, both lifted for tests. evie-kit's own `evie-sonar` plugin isn't copied here (its repo is private), so `complexity` stands in for its cognitive-complexity rule. When a file grows past the limit, split it by responsibility, as `sync.ts` and `cli.ts` were, rather than adding an override.
 
 Tests run against throwaway homes, never the real `~/.claude` or `~/.cache`. Build each test on `useHomes()` from `tests/helpers.ts`. It gives a fake local home and a local-path remote (`host = ""`, real rsync, no SSH), stubs `hooks.claudeRunning`, and points caches at the fake home. Use `localCfg()` for configs: it clears `exclude`, because the temp dir the test homes live in is excluded by default. When probing by hand, set `CLAUDE_SYNC_HOME` and `CLAUDE_SYNC_CONFIG` to scratch paths.
 

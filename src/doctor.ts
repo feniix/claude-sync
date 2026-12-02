@@ -200,7 +200,9 @@ function checkGitState(add: Add, localHome: string): void {
     return;
   }
   const parts = warnings.slice(0, 4).map(([, s]) => {
-    const flags = [s.dirty ? "dirty" : "", s.ahead === null ? "no upstream" : s.ahead ? `${s.ahead} unpushed` : ""].filter(Boolean);
+    const flags = s.dirty ? ["dirty"] : [];
+    if (s.ahead === null) flags.push("no upstream");
+    else if (s.ahead) flags.push(`${s.ahead} unpushed`);
     return `${basename(s.path)} (${flags.join(", ")})`;
   });
   add(
@@ -213,32 +215,7 @@ function checkGitState(add: Add, localHome: string): void {
 /** Other users' ~/.claude stores: claude-sync syncs only the current user's.
  * The classic trap is running as root on WSL. */
 export function checkOtherStores(add: Add, localHome: string, roots = ["/home", "/root"], euid = process.geteuid?.() ?? -1): void {
-  const real = (p: string) => {
-    try {
-      return realpathSync(p);
-    } catch {
-      return p;
-    }
-  };
-  const active = real(join(localHome, ".claude", "projects"));
-  const found: string[] = [];
-  for (const root of roots) {
-    let homes: string[];
-    try {
-      homes = root === "/root" ? [root] : readdirSync(root).map((n) => join(root, n)).filter(isDir).sort();
-    } catch {
-      continue;
-    }
-    for (const home of homes) {
-      const store = join(home, ".claude", "projects");
-      try {
-        if (!isDir(store) || real(store) === active) continue;
-        if (projectDirs(store).length) found.push(join(home, ".claude"));
-      } catch {
-        // unreadable: skip silently
-      }
-    }
-  }
+  const found = otherStores(real(join(localHome, ".claude", "projects")), roots);
   if (!found.length) return;
   const names = found.join(", ");
   const plural = found.length > 1 ? "stores exist" : "store exists";
@@ -249,10 +226,41 @@ export function checkOtherStores(add: Add, localHome: string, roots = ["/home", 
   }
 }
 
+function real(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+}
+
+function homesUnder(root: string): string[] {
+  if (root === "/root") return [root];
+  try {
+    return readdirSync(root).map((n) => join(root, n)).filter(isDir).toSorted();
+  } catch {
+    return [];
+  }
+}
+
+/** ~/.claude dirs under ``roots`` that hold sessions, other than ``active``. */
+function otherStores(active: string, roots: string[]): string[] {
+  const found: string[] = [];
+  for (const home of roots.flatMap(homesUnder)) {
+    const store = join(home, ".claude", "projects");
+    try {
+      if (isDir(store) && real(store) !== active && projectDirs(store).length) found.push(join(home, ".claude"));
+    } catch {
+      // unreadable: skip silently
+    }
+  }
+  return found;
+}
+
 function checkStaleTempDirs(add: Add): void {
   let stale: string[] = [];
   try {
-    stale = readdirSync(tmpdir()).filter((n) => n.startsWith(TEMP_PREFIX)).sort().map((n) => join(tmpdir(), n));
+    stale = readdirSync(tmpdir()).filter((n) => n.startsWith(TEMP_PREFIX)).toSorted().map((n) => join(tmpdir(), n));
   } catch {
     // no temp dir listing: nothing to report
   }

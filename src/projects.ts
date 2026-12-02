@@ -20,7 +20,7 @@ export function projectDirs(projectsDir: string): string[] {
     return readdirSync(projectsDir, { withFileTypes: true })
       .filter((e) => e.isDirectory())
       .map((e) => e.name)
-      .sort(cmp);
+      .toSorted(cmp);
   } catch {
     return [];
   }
@@ -28,7 +28,7 @@ export function projectDirs(projectsDir: string): string[] {
 
 export function sessionFiles(projectDir: string): string[] {
   try {
-    return readdirSync(projectDir).filter((n) => n.endsWith(".jsonl")).sort(cmp);
+    return readdirSync(projectDir).filter((n) => n.endsWith(".jsonl")).toSorted(cmp);
   } catch {
     return [];
   }
@@ -89,7 +89,7 @@ export function isExcluded(name: string, exclude: readonly string[]): boolean {
 /** Anchored rsync exclude patterns for the project dirs under ``exclude``. */
 export function excludePatterns(exclude: readonly string[]): string[] {
   return exclude.flatMap((prefix) => {
-    const enc = encodePath(prefix).replace(/[*?[\\]/g, "\\$&");
+    const enc = encodePath(prefix).replace(/[*?[\\]/g, String.raw`\$&`);
     return [`/${enc}`, `/${enc}-*`];
   });
 }
@@ -112,7 +112,7 @@ export class OutsideReport {
   }
 
   get names(): string[] {
-    return [...this.validated.keys(), ...this.undetermined, ...this.ambiguous].sort(cmp);
+    return [...this.validated.keys(), ...this.undetermined, ...this.ambiguous].toSorted(cmp);
   }
 }
 
@@ -156,7 +156,7 @@ export function clusterPrefixes(paths: Iterable<string>): string[] {
     const anchor = parts.length >= 2 ? `/${parts.slice(0, 2).join("/")}` : p;
     groups.set(anchor, [...(groups.get(anchor) ?? []), p]);
   }
-  return [...groups.values()].map(commonPath).sort(cmp);
+  return [...groups.values()].map(commonPath).toSorted(cmp);
 }
 
 // ------------------------------------------------------------------ git

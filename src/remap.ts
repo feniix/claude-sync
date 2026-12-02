@@ -42,7 +42,7 @@ function normalize(path: string, what: string): string {
 }
 
 function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  return s.replace(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`);
 }
 
 type Compiled = { re: RegExp | null; table: Map<string, string> };
@@ -58,7 +58,7 @@ function compile(pairs: Iterable<[string, string]>, prefix: string, suffix: stri
   }
   if (table.size === 0) return { re: null, table };
   // longest first: alternation is ordered, so the most specific mapping wins
-  const alts = [...table.keys()].sort((a, b) => b.length - a.length);
+  const alts = [...table.keys()].toSorted((a, b) => b.length - a.length);
   return { re: new RegExp(`${prefix}(?:${alts.map(escapeRe).join("|")})${suffix}`, "gu"), table };
 }
 
@@ -76,7 +76,7 @@ export class PathMapper {
     const cleaned = [...pairs].map(
       ([s, d]) => [normalize(s, "mapping source"), normalize(d, "mapping target")] as const,
     );
-    cleaned.sort((a, b) => b[0].length - a[0].length);
+    cleaned.toSorted((a, b) => b[0].length - a[0].length);
     this.pairs = cleaned;
     this.raw = compile(cleaned as Array<[string, string]>, RAW_PREFIX, RAW_SUFFIX, "path");
     this.enc = compile(
@@ -176,13 +176,13 @@ export function remapTree(
   const projects = readdirSync(srcRoot, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
-    .sort();
+    .toSorted();
   for (const name of projects) {
     if (opts.only && !opts.only.has(name)) continue;
     const target = join(destRoot, mapper.remapDirname(name));
     const walk = (dir: string, out: string): void => {
       mkdirSync(out, { recursive: true });
-      const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => cmp(a.name, b.name));
+      const entries = readdirSync(dir, { withFileTypes: true }).toSorted((a, b) => cmp(a.name, b.name));
       for (const e of entries) {
         if (e.isDirectory()) walk(join(dir, e.name), join(out, e.name));
         else if (e.isFile()) files.set(join(out, e.name), join(dir, e.name));
@@ -198,5 +198,6 @@ export function remapTree(
 }
 
 export function cmp(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
 }

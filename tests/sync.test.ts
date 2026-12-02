@@ -282,7 +282,7 @@ describe("merge safety", () => {
 
     const report = pull({ verbose: true });
     const web = encodePath(`${h.local}/work/webshop`);
-    expect(report.conflicts.sort()).toEqual([`${web}/a[1]*`, `${web}/node`, encodePath(`${h.local}/work/linked`)].sort());
+    expect(report.conflicts.toSorted()).toEqual([`${web}/a[1]*`, `${web}/node`, encodePath(`${h.local}/work/linked`)].toSorted());
     expect(read(join(mine, "node"))).toBe("local file, newer\n");
     expect(statSync(join(mine, "a[1]*")).isDirectory()).toBe(true);
     expect(readdirSync(elsewhere)).toEqual([]);
