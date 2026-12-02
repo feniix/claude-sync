@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - 2026-12-02
 
 - Prompt history (`~/.claude/history.jsonl`) is merged instead of copied:
   both machines' entries are kept, exact duplicates dropped, sorted by
