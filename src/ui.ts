@@ -25,7 +25,7 @@ export const log = (msg: string) => out(`${dim("•")} ${msg}`);
 export function table(head: string[], rows: string[][], opts: { title?: string; align?: Array<"left" | "right"> } = {}): string {
   const t = new Table({
     head,
-    colAligns: opts.align,
+    ...(opts.align ? { colAligns: opts.align } : {}), // cli-table3 can't take undefined here
     style: { head: colorOn(process.stdout) ? ["bold"] : [], border: colorOn(process.stdout) ? ["grey"] : [] },
     wordWrap: true,
   });

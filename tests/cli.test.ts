@@ -165,3 +165,17 @@ describe("cli", () => {
     expect(suggestName("_x")).toBe("remote");
   });
 });
+
+describe("cli rendering", () => {
+  test("push without --yes renders the git advisory table", async () => {
+    const repo = join(h.local, "work", "webshop");
+    mkdirSync(repo, { recursive: true });
+    Bun.spawnSync(["git", "-C", repo, "init", "-q"]);
+    writeFileSync(join(repo, "f.txt"), "uncommitted\n");
+    makeSession(h.local, "work/webshop");
+    const r = await cli("push");
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("remember to git push");
+    expect(r.out).toContain(repo);
+  });
+});
