@@ -60,7 +60,7 @@ home = "/Users/alice"
 "/mnt/c/work" = "/Users/alice/work"
 
 [sync]
-include_history = false   # ~/.claude/history.jsonl, remapped
+include_history = true    # prompt history (~/.claude/history.jsonl), merged
 include_agents = false    # ~/.claude/agents, verbatim
 include_skills = false    # ~/.claude/skills, verbatim
 exclude = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders"]
@@ -73,6 +73,20 @@ with a snippet to paste (`--force` sends them unchanged). Projects under
 `exclude` (default: the temp dirs coding agents work in, whose sessions
 can't be resumed elsewhere) are not synced unless named explicitly; setting
 `exclude` replaces the default list.
+
+## Prompt history
+
+Prompt history (`~/.claude/history.jsonl`, what ↑ and Ctrl-R recall) is
+one file both machines add to, so it is merged, never copied: `pull` adds
+the remote's entries to this machine's, `push` adds this machine's to the
+remote's. Exact duplicates are dropped and the result is sorted by time, so
+a push and a pull leave both sides with every prompt. Only an entry's
+`project` is remapped (home and mappings; left as is when nothing covers
+it), never the prompt text. Both merges run on this machine: the remote's
+file is swapped in only if it hasn't grown since it was fetched, so the
+remote needs no claude-sync. A line that isn't JSON stops the merge, and
+the previous file is kept as `history.jsonl.bak` on the side written. A
+selection of projects skips it; `include_history = false` turns it off.
 
 ## Safety model
 

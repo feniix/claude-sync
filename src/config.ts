@@ -38,7 +38,7 @@ export function emptyConfig(): Config {
     remotes: new Map(),
     mappings: {},
     exclude: [...DEFAULT_EXCLUDE],
-    include_history: false,
+    include_history: true,
     include_agents: false,
     include_skills: false,
   };

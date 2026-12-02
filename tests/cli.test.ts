@@ -166,6 +166,9 @@ describe("cli", () => {
   });
 });
 
+/** One prompt history line for the webshop project under ``home``. */
+const entry = (display: string, home: string, timestamp: number) => `${JSON.stringify({ display, project: `${home}/work/webshop`, timestamp })}\n`;
+
 describe("cli rendering", () => {
   test("push without --yes renders the git advisory table", async () => {
     const repo = join(h.local, "work", "webshop");
@@ -177,5 +180,14 @@ describe("cli rendering", () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain("remember to git push");
     expect(r.out).toContain(repo);
+  });
+
+  test("push and a dry-run pull report prompt history", async () => {
+    makeSession(h.local, "work/webshop");
+    writeFileSync(join(h.local, ".claude", "history.jsonl"), entry("here", h.local, 2));
+    expect((await cli("push", "--yes")).out).toContain("prompt history: added 1 entry");
+    writeFileSync(join(h.remote, ".claude", "history.jsonl"), entry("there", h.remote, 1), { flag: "a" });
+    expect((await cli("pull", "--yes", "--dry-run")).out).toContain("prompt history: would add 1 entry");
+    expect((await cli("push", "--yes")).out).toContain("prompt history: nothing new to add");
   });
 });

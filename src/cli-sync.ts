@@ -96,11 +96,19 @@ function guardRemoteTypos(cfg: Config, selectors: string[]): void {
 function summaryBlock(report: sync.SyncReport): void {
   if (report.summary.size === 0) {
     ok("already in sync — nothing to transfer");
-    return;
+  } else {
+    const rows = [...report.summary.entries()].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([proj, s]) => [proj, String(s.new), String(s.updated)]);
+    out(table(["Project", "New", "Updated"], rows, { align: ["left", "right", "right"] }));
+    ok(`${report.dryRun ? "would transfer" : "transferred"} ${report.totalFiles} file(s)`);
   }
-  const rows = [...report.summary.entries()].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([proj, s]) => [proj, String(s.new), String(s.updated)]);
-  out(table(["Project", "New", "Updated"], rows, { align: ["left", "right", "right"] }));
-  ok(`${report.dryRun ? "would transfer" : "transferred"} ${report.totalFiles} file(s)`);
+  promptHistoryLine(report);
+}
+
+function promptHistoryLine(report: sync.SyncReport): void {
+  const n = report.promptHistory;
+  if (n === null) return;
+  if (n === 0) out(dim("prompt history: nothing new to add"));
+  else ok(`prompt history: ${report.dryRun ? "would add" : "added"} ${n} ${n === 1 ? "entry" : "entries"}`);
 }
 
 function renderReport(report: sync.SyncReport, done: string): void {

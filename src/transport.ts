@@ -100,6 +100,14 @@ export class Transport {
     return r;
   }
 
+  /** Run a POSIX shell command on the remote (locally in local-path mode). */
+  sh(command: string, timeoutMs = 30_000) {
+    if (this.host) return this.runSsh(command, timeoutMs);
+    const r = run(["sh", "-c", command], { timeoutMs });
+    if (r.missing) throw new TransportError("sh not found on this machine");
+    return r;
+  }
+
   /** Every path under the remote projects dir, relative to it. */
   listProjects(): string[] {
     const root = this.remoteProjects;

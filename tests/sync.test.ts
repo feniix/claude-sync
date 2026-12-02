@@ -87,17 +87,19 @@ describe("push", () => {
     expect(() => push({ projects: [`${h.local}/work/betaa`] })).toThrow(/did you mean/);
   });
 
-  test("history is remapped, agents go verbatim, both only when enabled", () => {
+  test("prompt history and agents only when enabled; agents go verbatim", () => {
     makeSession(h.local, "work/webshop");
     writeFileSync(join(h.local, ".claude", "history.jsonl"), `${JSON.stringify({ project: `${h.local}/work/webshop` })}\n`);
     mkdirSync(join(h.local, ".claude", "agents"));
     writeFileSync(join(h.local, ".claude", "agents", "helper.md"), `works on ${h.local}/work/webshop\n`);
-    push();
+    const off = localCfg(h.remote);
+    off.include_history = false;
+    expect(push({}, off).promptHistory).toBeNull();
     expect(existsSync(join(h.remote, ".claude", "history.jsonl"))).toBe(false);
     const cfg = localCfg(h.remote);
-    cfg.include_history = true;
     cfg.include_agents = true;
     const report = push({}, cfg);
+    expect(report.promptHistory).toBe(1);
     expect(read(join(h.remote, ".claude", "history.jsonl"))).toContain(`${h.remote}/work/webshop`);
     expect(read(join(h.remote, ".claude", "agents", "helper.md"))).toBe(`works on ${h.local}/work/webshop\n`);
     expect(report.summary.has("agents")).toBe(true);
@@ -158,17 +160,6 @@ describe("pull", () => {
     const report = pull({ dryRun: true });
     expect(report.totalFiles).toBe(1);
     expect(readdirSync(join(h.local, ".claude", "projects"))).toEqual([]);
-  });
-
-  test("history is remapped", () => {
-    makeSession(h.remote, "work/webshop");
-    writeFileSync(join(h.remote, ".claude", "history.jsonl"), `${JSON.stringify({ project: `${h.remote}/work/webshop` })}\n`);
-    const cfg = localCfg(h.remote);
-    cfg.include_history = true;
-    pull({}, cfg);
-    const text = read(join(h.local, ".claude", "history.jsonl"));
-    expect(text).toContain(`${h.local}/work/webshop`);
-    expect(text).not.toContain(h.remote);
   });
 
   test("a resumed session's update lands on the second pull with its mtime", () => {

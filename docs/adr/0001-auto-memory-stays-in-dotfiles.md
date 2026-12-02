@@ -1,0 +1,5 @@
+# Auto-memory sync stays out of claude-sync
+
+Claude Code's auto-memory (`~/.local/share/claude-memory`, linked per repo through `autoMemoryDirectory`) keeps moving between machines with `claude-memory-sync` in dotfiles, on git and a bare repo on feniixhq. Both machines edit the same memory files, so they need a real merge: `MEMORY.md` keeps both sides' lines, a file changed on both sides keeps the other version as `<name>.from-<host>.md`, an edit beats a delete, and git keeps the history. claude-sync's model, where the newer file wins, would silently drop one machine's edits. Bringing memory in would mean either wrapping git, which adds little, or writing a three-way merge, which is a lot of risky code to replace something that works. The per-repo linking that runs at session start is setup for the user's own machines and belongs with its Claude Code plugin anyway.
+
+The trigger to revisit: wanting one command and one config for sessions, prompt history and memory against the same remote. Even then, the merge should stay git's.

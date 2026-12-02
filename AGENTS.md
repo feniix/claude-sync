@@ -12,10 +12,11 @@ Every change keeps these; each one has tests in `tests/sync.test.ts` or `tests/r
 - A path whose type differs between the two sides (file vs dir vs symlink) stays as it is on the receiving side and is reported.
 - Pulls hold the store lock (`~/.claude/.claude-sync-pull.lock`) and recheck for Claude Code right before merging.
 - Remapping touches only text that is a whole path: `PathMapper` in `src/remap.ts` anchors on path-character boundaries.
+- Prompt history is merged, never copied: both sides' entries are kept, and only `project` is remapped (`tests/history.test.ts`).
 
 ## Scope
 
-Auto-memory and prompt history are synced by `claude-memory-sync` and `claude-history-sync` in `~/dotfiles`, not here: both machines edit those files, so they need a merge, and claude-sync's newer-file-wins would drop one side's edits. Adding them to claude-sync means bringing that merge with them.
+Use the terms in `GLOSSARY.md` (session, session store, prompt history, remote, mapping, pull cache) in code, docs and CLI output. Decisions a reader might second-guess are in `docs/adr/`: auto-memory stays in dotfiles (`claude-memory-sync`, on git), and prompt history is merged on this machine so remotes need only `sh` and `rsync`.
 
 ## Tests
 

@@ -80,6 +80,7 @@ export class SyncReport {
   backup: string | null = null;
   skipped: string[] = []; // destination was newer (--verbose)
   conflicts: string[] = []; // left alone: type differs locally
+  promptHistory: number | null = null; // entries the destination gained; null when not merged
   git: Array<[string, GitState]> = []; // advisory
 
   constructor(
@@ -164,8 +165,10 @@ export function push(cfg: Config, o: PushOptions = {}): SyncReport {
     const dst = `${transport.remoteProjectsArg}/`;
     const changes = transport.rsync(`${staging}/`, dst, { dryRun: o.dryRun });
     const skipped = o.verbose && !o.dryRun ? skippedNewer(transport, `${staging}/`, dst) : [];
-    if (!selected) changes.push(...pushExtras({ cfg, t: transport, localHome, mapper, tmp, dryRun: Boolean(o.dryRun), log }));
+    const extras = selected ? null : pushExtras({ cfg, t: transport, localHome, mapper, tmp, dryRun: Boolean(o.dryRun), log });
+    changes.push(...(extras?.changes ?? []));
     const r = new SyncReport(changes, Boolean(o.dryRun));
+    r.promptHistory = extras?.promptHistory ?? null;
     r.skipped = skipped;
     return r;
   });
@@ -287,9 +290,12 @@ function mergeStaging(r: PullRun, staging: string, tmp: string, saveFilter: () =
   r.log("merging into local sessions…");
   const changes = r.transport.rsync(`${staging}/`, `${r.dest}/`, { dryRun: r.dryRun, excludeFrom: excludes, checksum: recheck });
   const skipped = r.o.verbose && !r.dryRun ? skippedNewer(r.transport, `${staging}/`, `${r.dest}/`, excludes) : [];
+  let promptHistory: number | null = null;
   if (full) {
     const { cfg, transport: t, localHome, mapper, dryRun, log } = r;
-    changes.push(...pullExtras({ cfg, t, localHome, mapper, tmp, dryRun, log }));
+    const extras = pullExtras({ cfg, t, localHome, mapper, tmp, dryRun, log });
+    changes.push(...extras.changes);
+    promptHistory = extras.promptHistory;
   }
   if (!r.dryRun) {
     saveFilter();
@@ -300,6 +306,7 @@ function mergeStaging(r: PullRun, staging: string, tmp: string, saveFilter: () =
   report.backup = backup;
   report.skipped = skipped;
   report.conflicts = conflicts;
+  report.promptHistory = promptHistory;
   return report;
 }
 
