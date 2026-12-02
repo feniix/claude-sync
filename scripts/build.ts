@@ -41,7 +41,11 @@ for (const [target, os, arch] of TARGETS) {
   mkdirSync(dir);
   compile(target, join(dir, "claude-sync"));
   const tarball = `${name}.tar.gz`;
-  const r = Bun.spawnSync(["tar", "-czf", tarball, "-C", name, "claude-sync"], { cwd: dist, stderr: "inherit" });
+  const r = Bun.spawnSync(["tar", "--no-xattrs", "-czf", tarball, "-C", name, "claude-sync"], {
+    cwd: dist,
+    stderr: "inherit",
+    env: { ...process.env, COPYFILE_DISABLE: "1" },
+  });
   if (r.exitCode !== 0) process.exit(1);
   rmSync(dir, { recursive: true });
   const digest = createHash("sha256").update(await Bun.file(join(dist, tarball)).bytes()).digest("hex");
