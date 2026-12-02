@@ -1,6 +1,6 @@
 {
   "name": "claude-sync",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Sync Claude Code sessions between machines over SSH and rsync, remapping home paths.",
   "license": "MIT",
   "type": "module",

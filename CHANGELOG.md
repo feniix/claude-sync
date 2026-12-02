@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.2] - 2026-12-02
+
+- `push` no longer crashes after transferring when a project repo has
+  uncommitted or unpushed work: the git warning table draws again.
+
 ## [0.1.1] - 2026-12-02
 
 - With no config, every command (doctor included) suggests
