@@ -35,10 +35,17 @@ describe("PathMapper", () => {
     expect(m.remapPath("/Users/me/src/app")).toBe("/home/me/src/app");
     expect(m.inverted().remapPath("/home/me/src/app")).toBe("/opt/src/app");
     expect(m.returnsDirname(encodePath("/Users/me/src/app"))).toBe(false);
-    expect(m.remapPathReturning("/Users/me/src/app")).toBe("/Users/me/src/app");
+    expect(m.roundTripProblem(encodePath("/Users/me/src/app"))).toBe(
+      "-Users-me-src-app → -home-me-src-app (/Users/me → /home/me) → -opt-src-app (/home/me/src → /opt/src)",
+    );
+    expect(m.remapPathCrossing("/Users/me/src/app")).toBeNull();
     expect(m.returnsDirname(encodePath("/Users/me/work/app"))).toBe(true);
+    expect(m.roundTripProblem(encodePath("/Users/me/work/app"))).toBeNull();
     expect(m.returnsDirname(encodePath("/opt/src/app"))).toBe(true);
-    expect(m.remapPathReturning("/opt/src/app")).toBe("/home/me/src/app");
+    expect(m.remapPathCrossing("/opt/src/app")).toBe("/home/me/src/app");
+    expect(m.remapPathCrossing("/elsewhere")).toBe("/elsewhere");
+    // from the other side: /opt/src/app there is unmapped here, yet would push back as /home/me/src/app
+    expect(m.inverted().remapPathCrossing("/opt/src/app")).toBeNull();
   });
 
   test("pairs are kept longest source first", () => {

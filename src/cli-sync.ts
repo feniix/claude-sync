@@ -41,7 +41,7 @@ export function statusCommand(remoteName: string | undefined): void {
       }
     }
     if (back.remapDirname(mapped) !== name) {
-      notes.push(c("yellow", "⚠ comes back as another path — push/pull skip it; fix [mappings]"));
+      notes.push(c("yellow", "⚠ comes back as another path — push/pull stop; fix [mappings]"));
       problems++;
     }
     const other = seen.get(mapped);
@@ -101,23 +101,21 @@ function summaryBlock(report: sync.SyncReport): void {
     out(table(["Project", "New", "Updated"], rows, { align: ["left", "right", "right"] }));
     ok(`${report.dryRun ? "would transfer" : "transferred"} ${report.totalFiles} file(s)`);
   }
-  if (report.stranded.length) {
-    warn(c("yellow", `${report.stranded.length} project(s) skipped — the mappings would bring them back under another path (see claude-sync status):`));
-    for (const name of report.stranded) out(`  ${dim(name)}`);
-  }
   promptHistoryLine(report);
 }
 
 function promptHistoryLine(report: sync.SyncReport): void {
   if (report.promptHistoryError) fail(`prompt history not merged: ${report.promptHistoryError}`);
-  const n = report.promptHistory;
-  if (n === null) return;
+  const result = report.promptHistory;
+  if (result === null) return;
+  const n = result.gained;
   if (n === 0) out(dim("prompt history: nothing new to add"));
   else ok(`prompt history: ${report.dryRun ? "would add" : "added"} ${n} ${n === 1 ? "entry" : "entries"}`);
+  if (result.unreadable) out(dim(`prompt history: ${result.unreadable} line(s) that aren't JSON left where they are`));
 }
 
 function renderReport(report: sync.SyncReport, done: string): void {
-  if (report.dryRun) out(c("cyan", "dry run — nothing was written"));
+  if (report.dryRun) out(c("cyan", "dry run — sessions and prompt history left unchanged"));
   summaryBlock(report);
   if (report.skipped.length) {
     warn(c("yellow", `${report.skipped.length} file(s) skipped — destination copy is newer:`));
@@ -149,7 +147,8 @@ function runAll(cfg: Config, verb: string, operation: (name: string) => sync.Syn
       if (report.conflicts.length) warn(c("yellow", `${report.conflicts.length} path(s) left alone (type differs locally): ${report.conflicts.join(", ")}`));
       if (report.promptHistoryError) {
         failures++;
-        rows.push([name, c("yellow", "⚠ sessions synced; prompt history not merged"), String(report.totalFiles)]);
+        const sessions = report.dryRun ? "dry run" : "sessions synced";
+        rows.push([name, c("yellow", `⚠ ${sessions}; prompt history not merged`), String(report.totalFiles)]);
       } else {
         rows.push([name, report.dryRun ? c("cyan", "dry run") : c("green", "✓ synced"), String(report.totalFiles)]);
       }
@@ -219,9 +218,12 @@ export function diffCommand(args: string[]): void {
   const [remote, selectors] = splitRemoteArgs(cfg, args);
   const target = guard(() => resolveRemote(cfg, remote));
   const where = `${target.name} (${target.host || target.home})`;
+  let historyFailed = false;
   const attempt = (fn: () => sync.SyncReport) => {
     try {
-      summaryBlock(fn());
+      const report = fn();
+      summaryBlock(report);
+      historyFailed ||= report.promptHistoryError !== null;
     } catch (e) {
       if (!isKnown(e)) throw e;
       out(`${c("yellow", "~")} ${e.message}`);
@@ -231,6 +233,7 @@ export function diffCommand(args: string[]): void {
   attempt(() => sync.push(cfg, { remote: target.name, localHome: home, projects: selectors, dryRun: true, force: true }));
   out(`\n${c("bold", "Incoming")} (pull ← ${where})`);
   attempt(() => sync.pull(cfg, { remote: target.name, localHome: home, projects: selectors, dryRun: true, force: true }));
+  if (historyFailed) throw new Exit(1);
 }
 
 function outsideHomeNote(path: string | null, ambiguous: boolean): string {

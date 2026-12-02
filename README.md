@@ -74,20 +74,21 @@ with a snippet to paste (`--force` sends them unchanged). Projects under
 can't be resumed elsewhere) are not synced unless named explicitly; setting
 `exclude` replaces the default list.
 
-A project the mappings would bring back under another path is skipped,
-with a warning; `status` marks it. That happens when a mapping's target
-lies inside the remote home: with `"/opt/src" = "/home/me/src"`,
-`/Users/me/src/app` pushes to `/home/me/src/app` by the home swap and
-would pull back as `/opt/src/app`. Point the mapping somewhere outside the
-home to sync it.
+Two paths can reach one place on the other side: with
+`"/opt/src" = "/home/me/src"`, `/Users/me/src/app` also pushes to
+`/home/me/src/app` by the home swap, and would pull back as `/opt/src/app`.
+If a project being synced is one of them, `push`/`pull` stop before
+anything moves and name it with the mappings involved (`--force` doesn't
+override this); `status` marks it. Give the clashing path its own mapping,
+or drop the one that reaches it. A prompt history entry for such a path
+stays on its own machine.
 
 An SSH remote's `home` may use only letters, digits and `@ % + = : , . / -
 _`. rsync 3.2.4 and later escape a remote path for the remote shell
 themselves, while older versions and openrsync (macOS's `/usr/bin/rsync`)
 pass it as is, so no one way of quoting works for both. `init` refuses
 other characters, `doctor` flags them, and `push`/`pull` skip that remote
-(the others still sync with `--all`). A symlink with a plain name, set as
-`home`, works around it.
+(the others still sync with `--all`).
 
 ## Prompt history
 
@@ -95,18 +96,34 @@ Prompt history (`~/.claude/history.jsonl`, what ↑ and Ctrl-R recall) is
 one file both machines add to, so it is merged, never copied: `pull` adds
 the remote's entries to this machine's, `push` adds this machine's to the
 remote's. Exact duplicates are dropped and the result is sorted by time, so
-a push and a pull leave both sides with every prompt. Only an entry's
-`project` is remapped, by whole leading path components (home and
-mappings; left as is when nothing covers it), never the prompt text, and
-a line whose `project` doesn't move is written back exactly as it was.
-Both merges run on this machine, so the remote needs no claude-sync: the
-merged file replaces the old one only if that is still the size it was
-when merged, after keeping it as `history.jsonl.bak`. Claude Code takes no
-lock, so a prompt it adds in the instant between that check and the rename
-is lost. A line that isn't JSON, or a `history.jsonl` that isn't a regular
-file, stops the merge and changes nothing; the sessions still sync, and
-the command reports the failure and exits 1. A selection of projects skips
-prompt history; `include_history = false` turns it off.
+a push and a pull leave both sides with every prompt. When nothing is new,
+the file is left as it is.
+
+Only an entry's `project` is remapped, by whole leading path components
+(home and mappings; left as is when nothing covers it), never the prompt
+text; every other byte of a line is kept. An entry whose `project` would
+come back from the other side as another path isn't sent.
+
+Both merges run on this machine, so the remote needs only `sh` and
+`rsync`. The merged file replaces the old one under Claude Code's own lock
+(`history.jsonl.lock`), only if the old one hasn't changed since it was
+read, and after keeping it as `history.jsonl.bak`. Claude Code holds that
+lock while adding a prompt; one added during a swap waits a moment, or is
+written after it, so none is lost.
+
+A line that isn't JSON (damaged, or half-written when Claude Code crashed)
+is kept where it is, as Claude Code keeps it, and never sent to the other
+side; a half-written last line gets its newline, so the next prompt starts
+on a line of its own. The command says how many such lines it left. A file
+that isn't valid UTF-8, or a `history.jsonl` that isn't a regular file,
+stops the merge and changes nothing; the sessions still sync, and the
+command reports the failure and exits 1.
+
+Removing prompts doesn't carry over: prompts one machine dropped (Claude
+Code's `cleanupPeriodDays` pruning, or `claude purge` of a project) come
+back from the other on the next merge. Purge a project on both machines.
+A selection of projects skips prompt history; `include_history = false`
+turns it off.
 
 ## Safety model
 

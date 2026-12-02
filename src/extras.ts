@@ -2,18 +2,17 @@
 
 import { join } from "node:path";
 import type { Config } from "./config.ts";
-import { pullHistory, pushHistory } from "./history.ts";
+import { type HistoryResult, pullHistory, pushHistory } from "./history.ts";
 import type { PathMapper } from "./remap.ts";
-import { SyncError } from "./scope.ts";
-import { isDir, type Transport, TransportError } from "./transport.ts";
+import { isDir, type Transport } from "./transport.ts";
 
 export type Log = (msg: string) => void;
 
-/** rsync change lines for agents and skills; entries prompt history gained
- * (null when off), or why its merge failed after the sessions went through. */
-export type ExtrasResult = { changes: string[]; promptHistory: number | null; promptHistoryError: string | null };
+/** rsync change lines for agents and skills; what the prompt history merge
+ * did (null when off), or why it failed after the sessions went through. */
+export type ExtrasResult = { changes: string[]; promptHistory: HistoryResult | null; promptHistoryError: string | null };
 
-type Merge = (t: Transport, localHome: string, mapper: PathMapper, tmp: string, dryRun: boolean) => number;
+type Merge = (t: Transport, localHome: string, mapper: PathMapper, tmp: string, dryRun: boolean) => HistoryResult;
 
 /** Run a prompt history merge; a failure is reported, not thrown, since sessions already moved. */
 function mergeHistory(merge: Merge, { cfg, t, localHome, mapper, tmp, dryRun, log }: ExtrasContext): Omit<ExtrasResult, "changes"> {
@@ -22,8 +21,8 @@ function mergeHistory(merge: Merge, { cfg, t, localHome, mapper, tmp, dryRun, lo
   try {
     return { promptHistory: merge(t, localHome, mapper, tmp, dryRun), promptHistoryError: null };
   } catch (e) {
-    if (!(e instanceof SyncError || e instanceof TransportError)) throw e;
-    return { promptHistory: null, promptHistoryError: e.message };
+    // any failure, a filesystem one included: the sessions already went through
+    return { promptHistory: null, promptHistoryError: e instanceof Error ? e.message : String(e) };
   }
 }
 

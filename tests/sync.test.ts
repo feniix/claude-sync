@@ -99,7 +99,7 @@ describe("push", () => {
     const cfg = localCfg(h.remote);
     cfg.include_agents = true;
     const report = push({}, cfg);
-    expect(report.promptHistory).toBe(1);
+    expect(report.promptHistory?.gained).toBe(1);
     expect(read(join(h.remote, ".claude", "history.jsonl"))).toContain(`${h.remote}/work/webshop`);
     expect(read(join(h.remote, ".claude", "agents", "helper.md"))).toBe(`works on ${h.local}/work/webshop\n`);
     expect(report.summary.has("agents")).toBe(true);
@@ -471,16 +471,12 @@ describe("pull cache", () => {
     expect(existsSync(raw)).toBe(false);
   });
 
-  test("a file shared by colliding projects comes from the last, as without a cache", () => {
-    const first = makeSession(h.remote, "work/a", "s1.jsonl", "first\n");
+  test("projects that would collide stop the pull, cached or not", () => {
+    makeSession(h.remote, "work/a", "s1.jsonl", "first\n");
+    makeSession(h.remote, "zzz", "s1.jsonl", "second\n");
     const cfg = localCfg(h.remote, { [`${h.local}/work/a`]: `${h.remote}/zzz` });
-    const second = makeSession(h.remote, "zzz", "s1.jsonl", "second\n");
-    setMtime(first, 1_700_000_100);
-    setMtime(second, 1_700_000_000);
-    for (let i = 0; i < 2; i++) {
-      pull({ force: true }, cfg);
-      expect(read(localOut("work/a")).endsWith("second\n")).toBe(true);
-    }
+    for (const useCache of [true, false]) expect(() => pull({ force: true, useCache }, cfg)).toThrow("so nothing was pulled");
+    expect(existsSync(localOut("work/a"))).toBe(false);
   });
 });
 
@@ -523,25 +519,44 @@ describe("[sync] exclude", () => {
   });
 });
 
+const historyLine = (project: string, display = "x") => `${JSON.stringify({ display, project, timestamp: 1 })}\n`;
+
 describe("mappings that don't come back the same", () => {
   const overlapping = () => localCfg(h.remote, { "/opt/src": `${h.remote}/src` });
 
-  test("push skips just those projects and their prompt history stays put", () => {
+  test("push stops before anything moves, naming the project and both mappings", () => {
     makeSession(h.local, "src/app");
     makeSession(h.local, "work/webshop");
-    writeFileSync(join(h.local, ".claude", "history.jsonl"), `${JSON.stringify({ display: "x", project: `${h.local}/src/app`, timestamp: 1 })}\n`);
-    const report = push({}, overlapping());
-    expect(report.stranded).toEqual([encodePath(`${h.local}/src/app`)]);
-    expect(readdirSync(join(h.remote, ".claude", "projects"))).toEqual([encodePath(`${h.remote}/work/webshop`)]);
-    expect(read(join(h.remote, ".claude", "history.jsonl"))).toContain(`"project":"${h.local}/src/app"`);
+    expect(() => push({ force: true }, overlapping())).toThrow(
+      `1 project(s) would come back from "default" under another path, so nothing was pushed:\n  ${encodePath(`${h.local}/src/app`)} → ${encodePath(`${h.remote}/src/app`)} (${h.local} → ${h.remote}) → -opt-src-app (${h.remote}/src → /opt/src)`,
+    );
+    expect(existsSync(join(h.remote, ".claude"))).toBe(false);
   });
 
-  test("pull skips them too", () => {
+  test("a full pull stops on it too, before the outside-home check and without --force", () => {
     makeSession(h.remote, "work/webshop");
     outsideProject(h.remote, "/opt/src/app"); // pulls back unchanged, then would push to <remote>/src/app
-    const report = pull({ force: true }, overlapping());
-    expect(report.stranded).toEqual(["-opt-src-app"]);
-    expect(readdirSync(join(h.local, ".claude", "projects"))).toEqual([encodePath(`${h.local}/work/webshop`)]);
+    expect(() => pull({}, overlapping())).toThrow("so nothing was pulled");
+    expect(readdirSync(join(h.local, ".claude", "projects"))).toEqual([]);
+  });
+
+  test("a selected pull checks the local path it was given", () => {
+    makeSession(h.local, "work/webshop");
+    makeSession(h.remote, "src/app"); // would land as /opt/src/app, not the selected <local>/src/app
+    expect(() => pull({ projects: [`${h.local}/src/app`] }, overlapping())).toThrow(encodePath(`${h.local}/src/app`));
+    expect(existsSync(join(h.local, ".claude", "projects", "-opt-src-app"))).toBe(false);
+  });
+
+  test("prompt history entries that wouldn't come back stay on their side, and repeated syncs add nothing", () => {
+    makeSession(h.local, "work/webshop");
+    makeSession(h.remote, "work/webshop");
+    const localHistory = join(h.local, ".claude", "history.jsonl");
+    const remoteHistory = join(h.remote, ".claude", "history.jsonl");
+    writeFileSync(localHistory, historyLine(`${h.local}/src/app`, "here"));
+    writeFileSync(remoteHistory, historyLine("/opt/src/app", "there"));
+    expect(push({}, overlapping()).promptHistory?.gained).toBe(0);
+    expect(pull({}, overlapping()).promptHistory?.gained).toBe(0);
+    expect(read(localHistory)).toBe(historyLine(`${h.local}/src/app`, "here"));
+    expect(read(remoteHistory)).toBe(historyLine("/opt/src/app", "there"));
   });
 });
-

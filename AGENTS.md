@@ -12,7 +12,8 @@ Every change keeps these; each one has tests in `tests/sync.test.ts` or `tests/r
 - A path whose type differs between the two sides (file vs dir vs symlink) stays as it is on the receiving side and is reported.
 - Pulls hold the store lock (`~/.claude/.claude-sync-pull.lock`) and recheck for Claude Code right before merging.
 - Remapping touches only text that is a whole path: `PathMapper` in `src/remap.ts` anchors on path-character boundaries.
-- Prompt history is merged, never copied: both sides' entries are kept, and only `project` is remapped (`tests/history.test.ts`).
+- Prompt history is merged, never copied: both sides' entries are kept, and only `project` is remapped, under Claude Code's `history.jsonl.lock` (`tests/history.test.ts`).
+- A project that would come back from the other side as another path stops the sync before anything moves.
 
 ## Scope
 

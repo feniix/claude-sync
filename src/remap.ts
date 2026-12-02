@@ -62,6 +62,8 @@ function compile(pairs: Iterable<[string, string]>, prefix: string, suffix: stri
   return { re: new RegExp(`${prefix}(?:${alts.map(escapeRe).join("|")})${suffix}`, "gu"), table };
 }
 
+const showPair = (p: readonly [string, string] | null) => (p ? `${p[0]} → ${p[1]}` : "unmapped");
+
 /**
  * Ordered path replacements for raw text and encoded directory names.
  * One regex pass: each position is rewritten at most once, so one
@@ -109,17 +111,34 @@ export class PathMapper {
   }
 
   /** Whether an encoded project name comes back as itself from the other side.
-   * Not when one mapping's target falls inside another's: /Users/me/src
-   * pushed by the home swap to /home/me/src would pull back through
-   * "/opt/src" = "/home/me/src" as /opt/src. */
+   * Not when two paths reach one place: with "/opt/src" = "/home/me/src",
+   * /Users/me/src pushed by the home swap to /home/me/src would pull back
+   * as /opt/src. */
   returnsDirname(name: string): boolean {
     return this.reverse.remapDirname(this.remapDirname(name)) === name;
   }
 
-  /** remapPath, but a path that wouldn't come back as itself stays as it is. */
-  remapPathReturning(path: string): string {
+  /** The pair that moves encoded name ``name``, or null. */
+  dirnamePair(name: string): readonly [string, string] | null {
+    for (const pair of this.pairs) {
+      const enc = encodePath(pair[0]);
+      if (name === enc || (name.startsWith(enc) && !/[A-Za-z0-9]/.test(name[enc.length]!))) return pair;
+    }
+    return null;
+  }
+
+  /** Why encoded ``name`` doesn't come back as itself, or null when it does. */
+  roundTripProblem(name: string): string | null {
+    if (this.returnsDirname(name)) return null;
+    const there = this.remapDirname(name);
+    return `${name} → ${there} (${showPair(this.dirnamePair(name))}) → ${this.reverse.remapDirname(there)} (${showPair(this.reverse.dirnamePair(there))})`;
+  }
+
+  /** remapPath for a path that crosses to the other side and must come back as
+   * itself; null when it wouldn't (it stays on this side). */
+  remapPathCrossing(path: string): string | null {
     const moved = this.remapPath(path);
-    return moved === path || this.reverse.remapPath(moved) === path ? moved : path;
+    return this.reverse.remapPath(moved) === path ? moved : null;
   }
 
   /** Rewrite every path occurrence in raw text (JSONL contents). */

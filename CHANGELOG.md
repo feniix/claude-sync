@@ -6,6 +6,8 @@
   both machines' entries are kept, exact duplicates dropped, sorted by
   time. Only `project` is remapped (through the mappings too), no longer
   paths inside the prompt text. Replaces the `claude-history-sync` script.
+  Swaps hold Claude Code's own lock on the file. Lines that aren't JSON
+  stay where they are on their own machine, as Claude Code keeps them.
 - `include_history` is on by default.
 - push, pull and diff report how many prompt history entries the other
   side gains. A failed prompt history merge no longer hides the sessions
@@ -15,9 +17,22 @@
 - An SSH remote whose home would need shell quoting (spaces, quotes,
   non-ASCII) is refused with an explanation, instead of rsync writing to a
   path with literal quotes in it on rsync 3.2.4+.
-- Projects the mappings would bring back under another path are skipped
-  with a warning instead of being duplicated under the other name; their
-  prompt history entries stay as they are.
+- A project the mappings would bring back under another path (two paths
+  reaching one place on the other side) stops push and pull before
+  anything moves, naming it and the mappings involved, instead of being
+  duplicated under the other name.
+- Commands run on a remote go to `sh` on stdin, so a remote whose login
+  shell is fish or csh works.
+
+Upgrading from 0.1.x:
+
+- With explicit mappings not already listed longest first, the first full
+  pull compares file contents once (mappings are now kept longest first,
+  which changes their record), so it takes longer than usual.
+- 0.1.x copied prompt history with paths in the prompt text rewritten, so
+  prompts that went through it come back once as near-duplicates.
+- Turn prompt history on where `include_history = false` was set to keep
+  claude-history-sync in charge, and retire that script.
 
 ## [0.1.2] - 2026-12-02
 

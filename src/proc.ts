@@ -4,12 +4,13 @@ export type RunResult = { code: number; stdout: string; stderr: string; timedOut
 
 const decoder = new TextDecoder("utf-8");
 
-export function run(cmd: string[], opts: { timeoutMs?: number; stdin?: "inherit" | "ignore" } = {}): RunResult {
+/** ``input``: text fed to the command's stdin. */
+export function run(cmd: string[], opts: { timeoutMs?: number; stdin?: "inherit" | "ignore"; input?: string } = {}): RunResult {
   try {
     const r = Bun.spawnSync(cmd, {
       stdout: "pipe",
       stderr: "pipe",
-      stdin: opts.stdin ?? "ignore",
+      stdin: opts.input === undefined ? (opts.stdin ?? "ignore") : new TextEncoder().encode(opts.input),
       timeout: opts.timeoutMs,
       killSignal: "SIGKILL",
     });

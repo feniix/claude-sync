@@ -130,6 +130,17 @@ describe("cli", () => {
     expect(r.out).toContain("Outgoing");
     expect(r.out).toContain("would transfer 1 file(s)");
     expect(existsSync(projectDir(h.local, "work/beta"))).toBe(false);
+    expect(r.code).toBe(0);
+  });
+
+  test("diff exits 1 when prompt history can't be merged, after showing both directions", async () => {
+    makeSession(h.local, "work/webshop");
+    makeSession(h.remote, "work/beta");
+    writeFileSync(join(h.remote, ".claude", "history.jsonl"), Buffer.from([0x7b, 0xff, 0x7d, 0x0a])); // not UTF-8
+    const r = await cli("diff");
+    expect(r.out).toContain("Incoming");
+    expect(r.out).toContain("prompt history not merged");
+    expect(r.code).toBe(1);
   });
 
   test("remotes list, rename, remove", async () => {
@@ -194,13 +205,13 @@ describe("cli rendering", () => {
   test("a failed prompt history merge exits 1 but still reports the sessions that went", async () => {
     makeSession(h.local, "work/webshop");
     mkdirSync(join(h.remote, ".claude"), { recursive: true });
-    writeFileSync(join(h.remote, ".claude", "history.jsonl"), "not json\n");
+    writeFileSync(join(h.remote, ".claude", "history.jsonl"), Buffer.from([0x7b, 0xff, 0x7d, 0x0a])); // not UTF-8
     writeFileSync(join(h.local, ".claude", "history.jsonl"), entry("here", h.local, 1));
     const r = await cli("push", "--yes");
     expect(r.code).toBe(1);
     expect(r.out).toContain("transferred 1 file(s)");
     expect(r.out).toContain("prompt history not merged:");
-    expect(r.out).toContain("line 1 is not JSON");
+    expect(r.out).toContain("is not valid UTF-8");
     const again = await cli("push", "--yes", "--all");
     expect(again.code).toBe(1);
     expect(again.out).toContain("sessions already in sync");

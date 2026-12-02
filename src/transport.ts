@@ -68,8 +68,7 @@ export function remotePathProblem(path: string): string | null {
   const bad = [...path].find((ch) => !PLAIN_PATH.test(ch))!;
   return (
     `remote path ${JSON.stringify(path)} contains ${JSON.stringify(bad)} — rsync versions disagree on how to pass such paths to the ` +
-    "remote shell, so claude-sync only uses remote paths made of letters, digits and @ % + = : , . / - _ " +
-    "(a symlink to it with a plain name works as the remote's home)"
+    "remote shell, so claude-sync only uses remote paths made of letters, digits and @ % + = : , . / - _"
   );
 }
 
@@ -114,18 +113,20 @@ export class Transport {
     return `${this.remoteHome}/.claude/${name}`;
   }
 
-  runSsh(command: string, timeoutMs = 30_000) {
+  runSsh(command: string, timeoutMs = 30_000, input?: string) {
     if (!this.host) throw new TransportError("not an SSH remote (local-path mode)");
-    const r = run(["ssh", this.host, command], { timeoutMs });
+    const r = run(["ssh", this.host, command], { timeoutMs, input });
     if (r.missing) throw new TransportError("ssh not found on this machine");
     if (r.timedOut) throw new TransportError(`ssh to ${JSON.stringify(this.host)} timed out after ${timeoutMs / 1000}s`);
     return r;
   }
 
-  /** Run a POSIX shell command on the remote (locally in local-path mode). */
-  sh(command: string, timeoutMs = 30_000) {
-    if (this.host) return this.runSsh(command, timeoutMs);
-    const r = run(["sh", "-c", command], { timeoutMs });
+  /** Run a POSIX shell script on the remote (locally in local-path mode).
+   * It goes to ``sh -s`` on stdin, so the login shell (fish, csh) never
+   * parses it. */
+  sh(script: string, timeoutMs = 30_000) {
+    if (this.host) return this.runSsh("sh -s", timeoutMs, script);
+    const r = run(["sh", "-s"], { timeoutMs, input: script });
     if (r.missing) throw new TransportError("sh not found on this machine");
     return r;
   }

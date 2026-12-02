@@ -4,12 +4,28 @@ import { main } from "../src/cli.ts";
 import { save } from "../src/config.ts";
 import { runChecks } from "../src/doctor.ts";
 import * as sync from "../src/sync.ts";
+import { fetchRemote } from "../src/history-files.ts";
 import { remotePathProblem, Transport, TransportError } from "../src/transport.ts";
 import { localCfg, makeSession, useHomes } from "./helpers.ts";
 
 const h = useHomes();
 
 describe("remote paths", () => {
+  test("remote scripts go to sh -s on stdin, so the login shell never parses them", () => {
+    class Fake extends Transport {
+      calls: Array<[string, string | undefined]> = [];
+      override runSsh(command: string, _timeoutMs?: number, input?: string) {
+        this.calls.push([command, input]);
+        return { code: 0, stdout: "Welcome to box\nmissing\n", stderr: "", timedOut: false, missing: false };
+      }
+    }
+    const t = new Fake("box", "/home/a");
+    expect(fetchRemote(t, "/home/a/.claude/history.jsonl", h.root)).toBeNull(); // the last line answers
+    expect(t.calls).toHaveLength(1);
+    expect(t.calls[0]![0]).toBe("sh -s");
+    expect(t.calls[0]![1]).toContain("elif [ -f /home/a/.claude/history.jsonl ]; then echo file;");
+  });
+
   test("plain paths pass; anything that would need quoting is named", () => {
     expect(remotePathProblem("/home/alice-2/.claude/projects/-home-x")).toBeNull();
     expect(remotePathProblem("/home/Alice Smith")).toContain('contains " "');

@@ -1,6 +1,6 @@
 /**
- * Seams for tests: detecting Claude Code, the clock, case folding, and an
- * observer for the files a cached pull stages.
+ * Seams for tests: detecting Claude Code, the clock, case folding, an
+ * observer for the files a cached pull stages, and the prompt history lock wait.
  */
 
 import { closeSync, existsSync, openSync, rmSync } from "node:fs";
@@ -39,4 +39,5 @@ export const hooks = {
   now: () => new Date(),
   folds: (dir: string) => folds(dir),
   staged: (_rel: string) => {}, // a cached file the pull decided to remap
+  historyLockWaitMs: 5_000, // how long a swap waits for Claude Code's prompt history lock
 };
