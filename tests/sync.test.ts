@@ -522,3 +522,26 @@ describe("[sync] exclude", () => {
     expect(() => push({}, cfg)).toThrow(/outside the home directory/);
   });
 });
+
+describe("mappings that don't come back the same", () => {
+  const overlapping = () => localCfg(h.remote, { "/opt/src": `${h.remote}/src` });
+
+  test("push skips just those projects and their prompt history stays put", () => {
+    makeSession(h.local, "src/app");
+    makeSession(h.local, "work/webshop");
+    writeFileSync(join(h.local, ".claude", "history.jsonl"), `${JSON.stringify({ display: "x", project: `${h.local}/src/app`, timestamp: 1 })}\n`);
+    const report = push({}, overlapping());
+    expect(report.stranded).toEqual([encodePath(`${h.local}/src/app`)]);
+    expect(readdirSync(join(h.remote, ".claude", "projects"))).toEqual([encodePath(`${h.remote}/work/webshop`)]);
+    expect(read(join(h.remote, ".claude", "history.jsonl"))).toContain(`"project":"${h.local}/src/app"`);
+  });
+
+  test("pull skips them too", () => {
+    makeSession(h.remote, "work/webshop");
+    outsideProject(h.remote, "/opt/src/app"); // pulls back unchanged, then would push to <remote>/src/app
+    const report = pull({ force: true }, overlapping());
+    expect(report.stranded).toEqual(["-opt-src-app"]);
+    expect(readdirSync(join(h.local, ".claude", "projects"))).toEqual([encodePath(`${h.local}/work/webshop`)]);
+  });
+});
+

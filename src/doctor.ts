@@ -12,7 +12,7 @@ import { run, which } from "./proc.ts";
 import { findOutsideHome, gitWarnings, projectDirs, sessionFiles } from "./projects.ts";
 import { PathMapper } from "./remap.ts";
 import { hooks, pullCacheDir, TEMP_PREFIX } from "./sync.ts";
-import { isDir, PROBE_OK, probeSsh, shellQuote, Transport } from "./transport.ts";
+import { isDir, PROBE_OK, probeSsh, remotePathProblem, shellQuote, Transport } from "./transport.ts";
 
 export type Status = "ok" | "warn" | "fail";
 export type Check = { name: string; status: Status; detail: string };
@@ -94,6 +94,11 @@ function checkLocalRsync(add: Add): void {
 }
 
 function checkRemote(add: Add, remote: Remote, suffix: string): void {
+  const problem = remote.host ? remotePathProblem(remote.home) : null;
+  if (problem) {
+    add(`remote home${suffix}`, "fail", problem);
+    return;
+  }
   const t = new Transport(remote.host, remote.home);
   if (!remote.host) {
     add(`ssh${suffix}`, "ok", "local-path mode — no SSH involved");

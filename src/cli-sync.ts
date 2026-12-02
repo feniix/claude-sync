@@ -41,7 +41,7 @@ export function statusCommand(remoteName: string | undefined): void {
       }
     }
     if (back.remapDirname(mapped) !== name) {
-      notes.push(c("yellow", "⚠ ambiguous: won't round-trip"));
+      notes.push(c("yellow", "⚠ comes back as another path — push/pull skip it; fix [mappings]"));
       problems++;
     }
     const other = seen.get(mapped);
@@ -100,6 +100,10 @@ function summaryBlock(report: sync.SyncReport): void {
     const rows = [...report.summary.entries()].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([proj, s]) => [proj, String(s.new), String(s.updated)]);
     out(table(["Project", "New", "Updated"], rows, { align: ["left", "right", "right"] }));
     ok(`${report.dryRun ? "would transfer" : "transferred"} ${report.totalFiles} file(s)`);
+  }
+  if (report.stranded.length) {
+    warn(c("yellow", `${report.stranded.length} project(s) skipped — the mappings would bring them back under another path (see claude-sync status):`));
+    for (const name of report.stranded) out(`  ${dim(name)}`);
   }
   promptHistoryLine(report);
 }

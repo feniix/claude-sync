@@ -100,6 +100,28 @@ export class PathMapper {
     return new PathMapper(this.pairs.map(([s, d]) => [d, s] as const));
   }
 
+  private back: PathMapper | undefined;
+
+  /** The inverse, built once: what the other direction would apply. */
+  private get reverse(): PathMapper {
+    this.back ??= this.inverted();
+    return this.back;
+  }
+
+  /** Whether an encoded project name comes back as itself from the other side.
+   * Not when one mapping's target falls inside another's: /Users/me/src
+   * pushed by the home swap to /home/me/src would pull back through
+   * "/opt/src" = "/home/me/src" as /opt/src. */
+  returnsDirname(name: string): boolean {
+    return this.reverse.remapDirname(this.remapDirname(name)) === name;
+  }
+
+  /** remapPath, but a path that wouldn't come back as itself stays as it is. */
+  remapPathReturning(path: string): string {
+    const moved = this.remapPath(path);
+    return moved === path || this.reverse.remapPath(moved) === path ? moved : path;
+  }
+
   /** Rewrite every path occurrence in raw text (JSONL contents). */
   remapText(text: string): string {
     const { re, table } = this.raw;

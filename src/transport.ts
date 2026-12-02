@@ -54,6 +54,25 @@ export function classifySshError(host: string, stderr: string): ProbeResult {
   return { verdict: PROBE_UNREACHABLE, detail: stderr.trim() ? lines[lines.length - 1]! : `cannot reach ${JSON.stringify(host)}` };
 }
 
+/** Characters a remote path may use: they need no quoting anywhere. */
+const PLAIN_PATH = /^[A-Za-z0-9_@%+=:,./-]+$/;
+
+/**
+ * Why ``path`` can't be used on an SSH remote, or null. rsync 3.2.4 and
+ * later escape a remote path for the remote shell themselves, while older
+ * versions and openrsync (macOS's /usr/bin/rsync) pass it as is, so no one
+ * quoting works for both; a path that needs none behaves the same on all.
+ */
+export function remotePathProblem(path: string): string | null {
+  if (PLAIN_PATH.test(path)) return null;
+  const bad = [...path].find((ch) => !PLAIN_PATH.test(ch))!;
+  return (
+    `remote path ${JSON.stringify(path)} contains ${JSON.stringify(bad)} — rsync versions disagree on how to pass such paths to the ` +
+    "remote shell, so claude-sync only uses remote paths made of letters, digits and @ % + = : , . / - _ " +
+    "(a symlink to it with a plain name works as the remote's home)"
+  );
+}
+
 /** POSIX shell quoting, like Python's shlex.quote. */
 export function shellQuote(s: string): string {
   if (s === "") return "''";
@@ -83,9 +102,12 @@ export class Transport {
     return this.remoteArg(this.remoteProjects);
   }
 
-  /** A remote path as an rsync argument (the remote shell expands it, so quote). */
+  /** A remote path as an rsync argument; refused unless it needs no quoting (see remotePathProblem). */
   remoteArg(path: string): string {
-    return this.host ? `${this.host}:${shellQuote(path)}` : path;
+    if (!this.host) return path;
+    const problem = remotePathProblem(path);
+    if (problem) throw new TransportError(problem);
+    return `${this.host}:${path}`;
   }
 
   remoteClaudePath(name: string): string {

@@ -9,7 +9,7 @@ import { run } from "./proc.ts";
 import { clusterPrefixes, findOutsideHome } from "./projects.ts";
 import { PathMapper } from "./remap.ts";
 import * as sync from "./sync.ts";
-import { BATCH_SSH_OPTS, classifySshError, isDir, localRsyncAvailable, PROBE_NO_AUTH, PROBE_OK, probeSsh } from "./transport.ts";
+import { BATCH_SSH_OPTS, classifySshError, isDir, localRsyncAvailable, PROBE_NO_AUTH, PROBE_OK, probeSsh, remotePathProblem } from "./transport.ts";
 import { c, dim, fail, ok, out, table, warn } from "./ui.ts";
 
 export async function initCommand(): Promise<void> {
@@ -89,6 +89,8 @@ async function wizardRemote(name: string | null): Promise<Remote> {
     home = await text("Local directory that plays the remote home (absolute path)");
   }
   if (!home.startsWith("/")) failWith(`home must be an absolute path, got ${JSON.stringify(home)}`);
+  const problem = host ? remotePathProblem(home.replace(/\/+$/, "")) : null;
+  if (problem) failWith(problem);
   const remoteName = name ?? (await text("Name for this remote", suggestName(host)));
   checkName(remoteName);
   if (localRsyncAvailable()) ok("rsync found locally");

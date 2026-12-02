@@ -74,6 +74,21 @@ with a snippet to paste (`--force` sends them unchanged). Projects under
 can't be resumed elsewhere) are not synced unless named explicitly; setting
 `exclude` replaces the default list.
 
+A project the mappings would bring back under another path is skipped,
+with a warning; `status` marks it. That happens when a mapping's target
+lies inside the remote home: with `"/opt/src" = "/home/me/src"`,
+`/Users/me/src/app` pushes to `/home/me/src/app` by the home swap and
+would pull back as `/opt/src/app`. Point the mapping somewhere outside the
+home to sync it.
+
+An SSH remote's `home` may use only letters, digits and `@ % + = : , . / -
+_`. rsync 3.2.4 and later escape a remote path for the remote shell
+themselves, while older versions and openrsync (macOS's `/usr/bin/rsync`)
+pass it as is, so no one way of quoting works for both. `init` refuses
+other characters, `doctor` flags them, and `push`/`pull` skip that remote
+(the others still sync with `--all`). A symlink with a plain name, set as
+`home`, works around it.
+
 ## Prompt history
 
 Prompt history (`~/.claude/history.jsonl`, what ↑ and Ctrl-R recall) is

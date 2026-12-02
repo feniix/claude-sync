@@ -44,13 +44,21 @@ import {
 import { cmp, PathMapper, remapTree } from "./remap.ts";
 import { type Defer, lock, SyncError, tempDir, withScope } from "./scope.ts";
 import { resolveProjects, unknownProjectsError } from "./selectors.ts";
-import { isDir, Transport } from "./transport.ts";
+import { isDir, remotePathProblem, Transport } from "./transport.ts";
 
 export { clash, pullCacheDir } from "./cache.ts";
 export { claudeRunning, hooks, isClaudeProcess } from "./hooks.ts";
 export { makeBackup, offersBackup, typeConflicts } from "./merge.ts";
 export { SyncError, TEMP_PREFIX } from "./scope.ts";
 export { closeMatch, resolveProjects } from "./selectors.ts";
+
+/** The remote to sync with, refused when its home can't go to rsync as is. */
+function usableRemote(cfg: Config, name: string | null | undefined): Remote {
+  const remote = resolveRemote(cfg, name);
+  const problem = remote.host ? remotePathProblem(remote.home) : null;
+  if (problem) throw new SyncError(`${remote.name}: ${problem}`);
+  return remote;
+}
 
 export const RUNNING_MSG =
   "Claude Code appears to be running — it flushes sessions to disk on exit, " +
@@ -82,6 +90,7 @@ export class SyncReport {
   conflicts: string[] = []; // left alone: type differs locally
   promptHistory: number | null = null; // entries the destination gained; null when not merged
   promptHistoryError: string | null = null; // its merge failed; the sessions still went through
+  stranded: string[] = []; // skipped: the mappings would bring them back under another name
   git: Array<[string, GitState]> = []; // advisory
 
   constructor(
@@ -139,25 +148,37 @@ export type PushOptions = {
   log?: Log;
 };
 
+/** The local projects a push covers: the selection, or all but [sync] exclude
+ * (a selection wins over exclude). */
+function pushProjects(cfg: Config, src: string, projects: string[] | null | undefined): Set<string> {
+  const known = projectDirs(src);
+  if (!projects?.length) return new Set(known.filter((n) => !isExcluded(n, cfg.exclude)));
+  const only = new Set(resolveProjects(projects));
+  const missing = [...only].filter((n) => !known.includes(n)).toSorted(cmp);
+  if (missing.length) throw unknownProjectsError(missing, new Set(known));
+  return only;
+}
+
+/** Take out of ``only`` the projects the other side would hand back under
+ * another name, and return them. */
+function strand(only: Set<string>, mapper: PathMapper): string[] {
+  const out = [...only].filter((n) => !mapper.returnsDirname(n)).toSorted(cmp);
+  for (const n of out) only.delete(n);
+  return out;
+}
+
 /** Remap local sessions into a staging dir and merge them onto the remote. */
 export function push(cfg: Config, o: PushOptions = {}): SyncReport {
-  const target = resolveRemote(cfg, o.remote);
+  const target = usableRemote(cfg, o.remote);
   const localHome = o.localHome ?? homedir();
   const log = o.log ?? noop;
   const src = projectsDir(localHome);
   if (!isDir(src) || readdirSync(src).length === 0) throw new SyncError(`no local sessions at ${src}`);
-  const known = projectDirs(src);
-  let only: Set<string>; // a selection wins over [sync] exclude
   const selected = Boolean(o.projects?.length);
-  if (selected) {
-    only = new Set(resolveProjects(o.projects!));
-    const missing = [...only].filter((n) => !known.includes(n)).toSorted(cmp);
-    if (missing.length) throw unknownProjectsError(missing, new Set(known));
-  } else {
-    only = new Set(known.filter((n) => !isExcluded(n, cfg.exclude)));
-  }
+  const only = pushProjects(cfg, src, o.projects);
   if (!o.force && hooks.claudeRunning()) throw new SyncError(RUNNING_MSG);
   const mapper = PathMapper.forPush(localHome, target.home, mergedMappings(cfg, target.name));
+  const stranded = strand(only, mapper);
   if (!o.force) {
     const outside = findOutsideHome(src, localHome, mapper, only);
     if (outside.any) throw outsideHomeError(outside, target, localHome, false);
@@ -177,6 +198,7 @@ export function push(cfg: Config, o: PushOptions = {}): SyncReport {
     changes.push(...(extras?.changes ?? []));
     const r = new SyncReport(changes, Boolean(o.dryRun)).withPromptHistory(extras);
     r.skipped = skipped;
+    r.stranded = stranded;
     return r;
   });
   if (o.checkGit && !o.dryRun) report.git = gitWarnings(src, only);
@@ -217,7 +239,7 @@ type PullRun = {
  * fetch into a temp dir. A dry run updates the cache too, never the store.
  */
 export function pull(cfg: Config, o: PullOptions = {}): SyncReport {
-  const target = resolveRemote(cfg, o.remote);
+  const target = usableRemote(cfg, o.remote);
   const mappings = mergedMappings(cfg, target.name);
   const localHome = o.localHome ?? homedir();
   if (!o.force && hooks.claudeRunning()) throw new SyncError(RUNNING_MSG);
@@ -260,8 +282,11 @@ function pullScoped(r: PullRun, defer: Defer): SyncReport {
   r.log("remapping paths…");
   const filter = cache ? mergeFilter(cache, r.mapper, raw, staging, r.dest, Boolean(r.o.verbose)) : null;
   const only = new Set(projectDirs(raw).filter((n) => !isExcluded(n, exclude)));
+  const stranded = strand(only, r.mapper);
   remapTree(raw, staging, r.mapper, { wanted: filter?.wanted, only });
-  return mergeStaging(r, staging, tmp, () => filter?.save());
+  const report = mergeStaging(r, staging, tmp, () => filter?.save());
+  report.stranded = stranded;
+  return report;
 }
 
 function fetchRemote(r: PullRun, raw: string, mirror: boolean): void {

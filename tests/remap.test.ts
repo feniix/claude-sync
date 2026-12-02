@@ -30,6 +30,17 @@ describe("PathMapper", () => {
     expect(m.remapPath("/elsewhere")).toBe("/elsewhere");
   });
 
+  test("a project that would come back under another path is caught", () => {
+    const m = PathMapper.forPush("/Users/me", "/home/me", { "/opt/src": "/home/me/src" });
+    expect(m.remapPath("/Users/me/src/app")).toBe("/home/me/src/app");
+    expect(m.inverted().remapPath("/home/me/src/app")).toBe("/opt/src/app");
+    expect(m.returnsDirname(encodePath("/Users/me/src/app"))).toBe(false);
+    expect(m.remapPathReturning("/Users/me/src/app")).toBe("/Users/me/src/app");
+    expect(m.returnsDirname(encodePath("/Users/me/work/app"))).toBe(true);
+    expect(m.returnsDirname(encodePath("/opt/src/app"))).toBe(true);
+    expect(m.remapPathReturning("/opt/src/app")).toBe("/home/me/src/app");
+  });
+
   test("pairs are kept longest source first", () => {
     const m = new PathMapper([["/a", "/x"], ["/a/b/c", "/y"], ["/a/b", "/z"]]);
     expect(m.pairs.map(([s]) => s)).toEqual(["/a/b/c", "/a/b", "/a"]);

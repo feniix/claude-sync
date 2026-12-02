@@ -12,6 +12,12 @@
   that went through: it is reported on its own and the command exits 1.
 - `include_history` left out of the config means on, as documented (a
   loaded config used to read it as off).
+- An SSH remote whose home would need shell quoting (spaces, quotes,
+  non-ASCII) is refused with an explanation, instead of rsync writing to a
+  path with literal quotes in it on rsync 3.2.4+.
+- Projects the mappings would bring back under another path are skipped
+  with a warning instead of being duplicated under the other name; their
+  prompt history entries stay as they are.
 
 ## [0.1.2] - 2026-12-02
 

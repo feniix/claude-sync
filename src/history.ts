@@ -53,7 +53,7 @@ export function parseEntries(text: string, source: string, mapper?: PathMapper):
     const entry = value as Record<string, unknown>;
     let written = line;
     if (mapper && typeof entry.project === "string") {
-      const moved = mapper.remapPath(entry.project);
+      const moved = mapper.remapPathReturning(entry.project);
       if (moved !== entry.project) {
         entry.project = moved;
         written = JSON.stringify(entry);
