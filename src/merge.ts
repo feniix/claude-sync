@@ -46,13 +46,14 @@ export function typeConflicts(staging: string, dest: string): string[] {
   return out;
 }
 
+/** rsync reads a backslash as an escape once a pattern has a wildcard. */
+const escapeGlob = (p: string) => p.replace(/[*?[\\]/g, String.raw`\$&`);
+
 /** Anchored rsync exclude patterns for paths; null if there are none. */
 export function excludeFile(paths: string[], directory: string): string | null {
   if (!paths.length) return null;
   const path = join(directory, "conflicts.exclude");
-  // rsync reads a backslash as an escape once a pattern has a wildcard
-  const escape = (p: string) => p.replace(/[*?[\\]/g, String.raw`\$&`);
-  writeFileSync(path, paths.map((p) => `/${escape(p)}\n`).join(""));
+  writeFileSync(path, paths.map((p) => `/${escapeGlob(p)}\n`).join(""));
   return path;
 }
 
@@ -116,9 +117,10 @@ export function offersBackup(localHome: string): boolean {
   );
 }
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
 function stamp(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
 }
 
 /** A tarball of the session store; never overwrites another backup. */

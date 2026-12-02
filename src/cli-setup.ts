@@ -112,7 +112,9 @@ async function offerOutsideHomeMappings(remote: Remote): Promise<void> {
   if (!report.any) return;
   warn(`${report.names.length} local project(s) live outside your home — the home remap can't place them on this remote.`);
   for (const prefix of clusterPrefixes(report.validated.values())) {
+    // oxlint-disable-next-line no-await-in-loop -- one question at a time
     if (!(await confirm(`Map "${prefix}" onto the remote now?`))) continue;
+    // oxlint-disable-next-line no-await-in-loop -- one question at a time
     const target = (await text("  remote path for this prefix", `${remote.home}/${basename(prefix)}`)).replace(/\/+$/, "");
     if (target.startsWith("/") && target !== remote.home) {
       remote.mappings[prefix] = target;

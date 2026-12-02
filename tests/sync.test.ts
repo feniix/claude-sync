@@ -71,6 +71,7 @@ describe("push", () => {
     expect(message).toContain("outside the home directory");
     expect(message).toContain("[remotes.default.mappings]");
     expect(message).toContain(`"/mnt/c/Users/tasos" = "${h.remote}/tasos"`);
+    expect(message).toContain("re-run with --force to push them unchanged");
     expect(existsSync(join(h.remote, ".claude"))).toBe(false);
     push({ force: true });
     expect(existsSync(join(h.remote, ".claude", "projects", "-mnt-c-Users-tasos-proj-a"))).toBe(true);
@@ -186,6 +187,7 @@ describe("pull", () => {
   test("refuses outside-home projects on the remote with a local-side snippet", () => {
     outsideProject(h.remote, "/mnt/c/Users/tasos/proj");
     expect(() => pull()).toThrow(`"${h.local}/proj" = "/mnt/c/Users/tasos/proj"`);
+    expect(() => pull()).toThrow("re-run with --force to pull them unchanged");
   });
 
   test("a selected pull names the remote in its outside-home snippet", () => {
@@ -317,13 +319,15 @@ describe("merge safety", () => {
   });
 });
 
+/** Collects the base names of files a cached pull stages. */
+const spyStaged = () => {
+  const calls: string[] = [];
+  sync.hooks.staged = (rel) => calls.push(rel.split("/").pop()!);
+  return calls;
+};
+
 describe("pull cache", () => {
   const cacheOf = () => sync.pullCacheDir(localCfg(h.remote).remotes.get("default")!, h.local);
-  const spyStaged = () => {
-    const calls: string[] = [];
-    sync.hooks.staged = (rel) => calls.push(rel.split("/").pop()!);
-    return calls;
-  };
 
   test("location and key", () => {
     const r = localCfg(join(h.root, "r")).remotes.get("default")!;

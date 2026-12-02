@@ -48,6 +48,7 @@ for (const [target, os, arch] of TARGETS) {
   });
   if (r.exitCode !== 0) process.exit(1);
   rmSync(dir, { recursive: true });
+  // oxlint-disable-next-line no-await-in-loop -- targets build one after another
   const digest = createHash("sha256").update(await Bun.file(join(dist, tarball)).bytes()).digest("hex");
   sums.push(`${digest}  ${tarball}`);
 }

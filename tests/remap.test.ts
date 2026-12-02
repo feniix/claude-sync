@@ -112,8 +112,9 @@ function makeProjects(root: string): string {
   return src;
 }
 
+const tmp = () => mkdtempSync(join(tmpdir(), "cs-remap-"));
+
 describe("remapTree", () => {
-  const tmp = () => mkdtempSync(join(tmpdir(), "cs-remap-"));
 
   test("remaps dir names and .jsonl contents; other files verbatim", () => {
     const root = tmp();

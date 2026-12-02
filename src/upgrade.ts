@@ -23,12 +23,13 @@ export async function latestVersion(timeoutMs = 10_000): Promise<string | null> 
   }
 }
 
+const parseVersion = (v: string) => v.split(".").map((p) => (/^\d+$/.test(p) ? Number(p) : Number.NaN));
+
 /** True if candidate is a newer release than current (dotted integers;
  * anything else compares by inequality). */
 export function isNewer(candidate: string, current: string): boolean {
-  const parse = (v: string) => v.split(".").map((p) => (/^\d+$/.test(p) ? Number(p) : Number.NaN));
-  const a = parse(candidate);
-  const b = parse(current);
+  const a = parseVersion(candidate);
+  const b = parseVersion(current);
   if ([...a, ...b].some(Number.isNaN)) return candidate !== current;
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const d = (a[i] ?? 0) - (b[i] ?? 0);

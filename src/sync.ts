@@ -98,8 +98,8 @@ export class SyncReport {
 
 const noop: Log = () => {};
 
-function outsideHomeError(report: OutsideReport, remote: Remote, localHome: string, pull: boolean): SyncError {
-  const verb = pull ? "pull" : "push";
+function outsideHomeError(report: OutsideReport, remote: Remote, localHome: string, pulling: boolean): SyncError {
+  const verb = pulling ? "pull" : "push";
   const lines = [
     `${report.names.length} project(s) are outside the home directory — the generic home remap can't place them for ${JSON.stringify(remote.name)}:`,
   ];
@@ -110,7 +110,7 @@ function outsideHomeError(report: OutsideReport, remote: Remote, localHome: stri
     lines.push("", "add a mapping, e.g.:", "", `[remotes.${remote.name}.mappings]`);
     for (const prefix of clusterPrefixes(report.validated.values())) {
       const base = basename(prefix);
-      if (pull) lines.push(`"${localHome.replace(/\/+$/, "")}/${base}" = "${prefix}"`);
+      if (pulling) lines.push(`"${localHome.replace(/\/+$/, "")}/${base}" = "${prefix}"`);
       else lines.push(`"${prefix}" = "${remote.home.replace(/\/+$/, "")}/${base}"`);
     }
     lines.push("");
