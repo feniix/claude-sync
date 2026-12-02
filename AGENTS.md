@@ -25,7 +25,7 @@ Auto-memory and prompt history are synced by `claude-memory-sync` and `claude-hi
 
 Tests run against throwaway homes, never the real `~/.claude` or `~/.cache`. Build each test on `useHomes()` from `tests/helpers.ts`. It gives a fake local home and a local-path remote (`host = ""`, real rsync, no SSH), stubs `hooks.claudeRunning`, and points caches at the fake home. Use `localCfg()` for configs: it clears `exclude`, because the temp dir the test homes live in is excluded by default. When probing by hand, set `CLAUDE_SYNC_HOME` and `CLAUDE_SYNC_CONFIG` to scratch paths.
 
-`src/sync.ts` exports `hooks` (`claudeRunning`, `now`, `folds`, `staged`) as the seam for stubbing. Detecting Claude Code uses `ps -axo args=` because `pgrep` sees no processes inside the macOS sandbox.
+`hooks` in `src/hooks.ts` (`claudeRunning`, `now`, `folds`, `staged`) is the seam for stubbing; `src/sync.ts` re-exports it. Detecting Claude Code uses `ps -axo args=` because `pgrep` sees no processes inside the macOS sandbox.
 
 CLI tests in `tests/cli.test.ts` call `main()` in-process and capture its output. Cover interactive paths too (no `--yes`): a bug in the git-state table once only showed up there.
 
