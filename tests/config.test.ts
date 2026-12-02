@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dumps, emptyConfig, importClaudeHop, load, mergedMappings, parse, parseToml, resolveRemote, save } from "../src/config.ts";
+import { dumps, emptyConfig, importClaudeHop, load, mergedMappings, missingConfigMessage, parse, parseToml, resolveRemote, save } from "../src/config.ts";
 
 const cfgOf = (toml: string) => parse(parseToml(toml, "test.toml"));
 
@@ -86,5 +86,30 @@ describe("[sync] exclude", () => {
     expect(cfgOf('[remotes.a]\nhome = "/x"\n[sync]\nexclude = ["/scratch/"]\n').exclude).toEqual(["/scratch"]);
     expect(() => cfgOf('[remotes.a]\nhome = "/x"\n[sync]\nexclude = "/x"\n')).toThrow(/list of absolute paths/);
     expect(() => cfgOf('[remotes.a]\nhome = "/x"\n[sync]\nexclude = ["rel"]\n')).toThrow(/absolute/);
+  });
+});
+
+describe("missing config", () => {
+  test("points at import when claude-hop has a config, else at init", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cs-miss-"));
+    const hop = join(dir, "hop.toml");
+    expect(missingConfigMessage(join(dir, "c.toml"), hop)).toBe(`no config at ${join(dir, "c.toml")} — run: claude-sync init`);
+    writeFileSync(hop, "");
+    expect(missingConfigMessage(join(dir, "c.toml"), hop)).toContain(`run: claude-sync import (found claude-hop's config at ${hop}), or claude-sync init`);
+  });
+
+  test("load and doctor use it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cs-miss-"));
+    const saved = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = dir;
+    try {
+      expect(() => load(join(dir, "none.toml"))).toThrow(/run: claude-sync init$/);
+      mkdirSync(join(dir, "claude-hop"));
+      writeFileSync(join(dir, "claude-hop", "config.toml"), "");
+      expect(() => load(join(dir, "none.toml"))).toThrow(/claude-sync import/);
+    } finally {
+      if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = saved;
+    }
   });
 });

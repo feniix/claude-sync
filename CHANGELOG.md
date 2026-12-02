@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.1] - 2026-12-02
+
+- With no config, every command (doctor included) suggests
+  `claude-sync import` when claude-hop has a config, instead of only `init`.
+
 ## [0.1.0] - 2026-12-02
 
 First release: claude-hop 0.4.0's commands and config model in TypeScript

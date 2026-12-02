@@ -76,8 +76,14 @@ export function resolveRemote(cfg: Config, name?: string | null): Remote {
 }
 
 export function load(path: string = defaultConfigPath()): Config {
-  if (!existsSync(path)) throw new ConfigError(`no config at ${path} — run: claude-sync init`);
+  if (!existsSync(path)) throw new ConfigError(missingConfigMessage(path));
   return parse(parseToml(readFileSync(path, "utf8"), path));
+}
+
+/** What to run when there is no config: import when claude-hop has one. */
+export function missingConfigMessage(path: string, hop: string = claudeHopConfigPath()): string {
+  if (existsSync(hop)) return `no config at ${path} — run: claude-sync import (found claude-hop's config at ${hop}), or claude-sync init`;
+  return `no config at ${path} — run: claude-sync init`;
 }
 
 export function parseToml(text: string, path: string): Record<string, unknown> {
